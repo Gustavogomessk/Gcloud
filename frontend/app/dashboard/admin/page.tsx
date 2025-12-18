@@ -7,9 +7,7 @@ import {
   DatabaseIcon, 
   UserCheckIcon, 
   UserXIcon,
-  ShieldIcon,
   SearchIcon,
-  RefreshCwIcon,
   CheckCircle2Icon,
   XCircleIcon,
   BuildingIcon,
@@ -21,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+// --- Tipagens ---
 type UserStats = {
   totalUsers: number;
   totalFiles: number;
@@ -66,6 +65,8 @@ export default function AdminPage() {
 
   async function loadAdminData() {
     const token = localStorage.getItem("token");
+    setLoading(true);
+    
     try {
       const [statsRes, usersRes, backupsRes, invitesRes] = await Promise.all([
         fetch("http://localhost:3001/admin/stats", { headers: { Authorization: "Bearer " + token } }),
@@ -74,19 +75,43 @@ export default function AdminPage() {
         fetch("http://localhost:3001/companies/invites", { headers: { Authorization: "Bearer " + token } }).catch(() => null),
       ]);
 
-      setStats(await statsRes.json());
-      setUsers(await usersRes.json());
-      setBackups(await backupsRes.json());
-      if (invitesRes?.ok) {
-        setInvites(await invitesRes.json());
+      // Processar Stats
+      if (statsRes.ok) setStats(await statsRes.json());
+
+      // Processar Usuários (Garante que seja Array)
+      if (usersRes.ok) {
+        const userData = await usersRes.json();
+        setUsers(Array.isArray(userData) ? userData : []);
+      } else {
+        setUsers([]);
       }
+
+      // Processar Backups
+      if (backupsRes.ok) {
+        const backupData = await backupsRes.json();
+        setBackups(Array.isArray(backupData) ? backupData : []);
+      } else {
+        setBackups([]);
+      }
+
+      // Processar Convites
+      if (invitesRes?.ok) {
+        const inviteData = await invitesRes.json();
+        setInvites(Array.isArray(inviteData) ? inviteData : []);
+      }
+
     } catch (err) {
-      console.error("Admin data load failed", err);
+      console.error("Erro ao carregar dados administrativos:", err);
+      // Fallback para evitar que o .filter quebre a UI
+      setUsers([]);
+      setBackups([]);
+      setInvites([]);
     } finally {
       setLoading(false);
     }
   }
 
+  // --- Ações ---
   async function handleInviteAction(inviteId: string, action: "approve" | "reject") {
     const token = localStorage.getItem("token");
     try {
@@ -133,10 +158,16 @@ export default function AdminPage() {
     return mb.toFixed(2) + " MB";
   };
 
-  const filteredUsers = users.filter(u => 
+  // --- Filtro Seguro ---
+  // Usamos (users || []) para garantir que nunca tentamos filtrar null/undefined
+  const filteredUsers = (Array.isArray(users) ? users : []).filter(u => 
     u.email.toLowerCase().includes(search.toLowerCase()) || 
     (u.name && u.name.toLowerCase().includes(search.toLowerCase()))
   );
+
+  if (loading && users.length === 0) {
+    return <div className="p-8 text-center">Carregando painel...</div>;
+  }
 
   return (
     <div className="p-8 space-y-8">
@@ -145,6 +176,7 @@ export default function AdminPage() {
         <p className="text-muted-foreground mt-2">Gerencie usuários, monitore o sistema e backups.</p>
       </div>
 
+      {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -175,6 +207,7 @@ export default function AdminPage() {
         </Card>
       </div>
 
+      {/* Pending Invites Section */}
       {invites.length > 0 && (
         <Card className="border-primary/20 bg-primary/5">
           <CardHeader>
@@ -225,6 +258,7 @@ export default function AdminPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Users Table Card */}
         <Card>
           <CardHeader>
             <div className="flex justify-between items-center">
@@ -275,12 +309,18 @@ export default function AdminPage() {
                       </td>
                     </tr>
                   ))}
+                  {filteredUsers.length === 0 && !loading && (
+                    <tr>
+                      <td colSpan={3} className="py-10 text-center text-muted-foreground">Nenhum usuário encontrado.</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
           </CardContent>
         </Card>
 
+        {/* Backups Card */}
         <Card>
           <CardHeader>
             <div className="flex justify-between items-center">
