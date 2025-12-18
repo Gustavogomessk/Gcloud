@@ -4,18 +4,15 @@ import { AuthService } from "./auth.service";
 import { AuthController } from "./auth.controller";
 import { PrismaModule } from "../prisma/prisma.module";
 import { JwtStrategy } from "./jwt.strategy";
-import { JwtSignOptions } from "@nestjs/jwt";
-
-const jwtOptions: JwtSignOptions = {
-  expiresIn: "15m",
-};
+import { UsersModule } from "../users/users.module";
 
 @Module({
   imports: [
     PrismaModule,
+    UsersModule,
     JwtModule.register({
-      secret: process.env.JWT_SECRET as string,
-      signOptions: jwtOptions,
+      secret: process.env.JWT_SECRET || "secret_key",
+      signOptions: { expiresIn: "1d" },
     }),
   ],
   controllers: [AuthController],

@@ -7,21 +7,247 @@ generator client {
   provider = "prisma-client-js"
 }
 
-
 model User {
-  id              String   @id @default(uuid())
-  email           String   @unique
+  id              String      @id @default(uuid())
+  email           String      @unique
   password        String
   name            String?
-  isActive        Boolean  @default(true)
-  twoFAEnabled    Boolean  @default(false)
+  isActive        Boolean     @default(true)
+  twoFAEnabled    Boolean     @default(false)
   twoFASecret     String?
-  role            Role     @default(USER)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  role            Role        @default(USER)
+  accountType     AccountType @default(PERSONAL)
+  companyId       String?
+  company         Company?    @relation(fields: [companyId], references: [id])
+  companyAdminEmail String?  // Email do admin para solicitação de acesso empresarial
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  files           File[]
+  folders         Folder[]
+  groupMemberships GroupMember[]
+  activities      Activity[]
+  chatMemberships ChatMember[]
+  sentMessages    Message[]
+  companyInvites  CompanyInvite[] @relation("InvitedBy")
+  companyAsAdmin  Company?        @relation("CompanyAdmin")
 }
 
 enum Role {
   USER
   ADMIN
+}
+
+enum AccountType {
+  PERSONAL
+  ENTERPRISE
+}
+
+model Company {
+  id          String   @id @default(uuid())
+  name        String
+  domain      String?  // Domínio de email da empresa (opcional)
+  adminId     String   // ID do administrador da empresa
+  admin       User     @relation("CompanyAdmin", fields: [adminId], references: [id])
+  users       User[]
+  invites     CompanyInvite[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([adminId])
+}
+
+model CompanyInvite {
+  id          String   @id @default(uuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userEmail  String   // Email do usuário que solicitou acesso
+  invitedById String? // ID do admin que aprovou (null se ainda pendente)
+  invitedBy  User?    @relation("InvitedBy", fields: [invitedById], references: [id])
+  status     InviteStatus @default(PENDING)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([companyId, userEmail])
+}
+
+enum InviteStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Folder {
+  id          String   @id @default(uuid())
+  name        String
+  parentId    String?
+  parent      Folder?  @relation("SubFolders", fields: [parentId], references: [id])
+  subFolders  Folder[] @relation("SubFolders")
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  
+  groupId     String?  // Pasta pode pertencer a um grupo
+  group       Group?   @relation(fields: [groupId], references: [id])
+  
+  files       File[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model File {
+  id           String   @id @default(uuid())
+  fileName     String   // nome físico no disco
+  originalName String   // nome real do arquivo
+  size         Int
+  mimeType     String?
+  
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  
+  folderId     String?
+  folder       Folder?  @relation(fields: [folderId], references: [id])
+  
+  versions     FileVersion[]
+  activities   Activity[]
+  
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model FileVersion {
+  id           String   @id @default(uuid())
+  fileName     String
+  size         Int
+  versionNumber Int
+  
+  fileId       String
+  file         File     @relation(fields: [fileId], references: [id])
+  
+  createdAt    DateTime @default(now())
+}
+
+model Activity {
+  id        String   @id @default(uuid())
+  type      String   // UPLOAD, DELETE, RENAME, MOVE, etc.
+  description String?
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  
+  fileId    String?
+  file      File?    @relation(fields: [fileId], references: [id])
+  
+  createdAt DateTime @default(now())
+}
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  
+  members     GroupMember[]
+  folders     Folder[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model GroupMember {
+  id        String   @id @default(uuid())
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id])
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  
+  role      GroupRole @default(MEMBER)
+  permission GroupPermission @default(READ_ONLY)
+  createdAt DateTime  @default(now())
+}
+
+enum GroupRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum GroupPermission {
+  READ_ONLY
+  MODIFY
+}
+
+model SystemMetric {
+  id        String   @id @default(uuid())
+  type      String   // CPU, RAM, DISK
+  value     Float
+  createdAt DateTime @default(now())
+}
+
+model BackupLog {
+  id        String   @id @default(uuid())
+  status    String   // SUCCESS, FAILED
+  message   String?
+  type      String   // DB, SYSTEM
+  createdAt DateTime @default(now())
+}
+
+model Chat {
+  id          String   @id @default(uuid())
+  name        String?  // null para chats privados, nome para grupos
+  type        ChatType @default(PRIVATE)
+  description String?
+  
+  members     ChatMember[]
+  messages    Message[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum ChatType {
+  PRIVATE
+  GROUP
+}
+
+model ChatMember {
+  id        String   @id @default(uuid())
+  chatId    String
+  chat      Chat     @relation(fields: [chatId], references: [id])
+  
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  
+  role      ChatRole  @default(MEMBER)
+  joinedAt DateTime  @default(now())
+}
+
+enum ChatRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  content   String
+  type      MessageType @default(TEXT)
+  fileId    String?  // Para mensagens com arquivo
+  
+  chatId    String
+  chat      Chat     @relation(fields: [chatId], references: [id])
+  
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id])
+  
+  readBy    String[] // IDs dos usuários que leram
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  VIDEO
 }

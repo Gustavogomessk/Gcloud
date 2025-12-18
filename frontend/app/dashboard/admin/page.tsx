@@ -1,0 +1,328 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { 
+  UsersIcon, 
+  FileIcon, 
+  DatabaseIcon, 
+  UserCheckIcon, 
+  UserXIcon,
+  ShieldIcon,
+  SearchIcon,
+  RefreshCwIcon,
+  CheckCircle2Icon,
+  XCircleIcon,
+  BuildingIcon,
+  MailIcon,
+  ClockIcon
+} from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+type UserStats = {
+  totalUsers: number;
+  totalFiles: number;
+  totalSize: number;
+};
+
+type User = {
+  id: string;
+  email: string;
+  name: string;
+  isActive: boolean;
+  role: string;
+  createdAt: string;
+  _count: { files: number };
+};
+
+type BackupLog = {
+  id: string;
+  status: string;
+  message: string;
+  type: string;
+  createdAt: string;
+};
+
+type CompanyInvite = {
+  id: string;
+  userEmail: string;
+  status: string;
+  createdAt: string;
+};
+
+export default function AdminPage() {
+  const [stats, setStats] = useState<UserStats | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [backups, setBackups] = useState<BackupLog[]>([]);
+  const [invites, setInvites] = useState<CompanyInvite[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    loadAdminData();
+  }, []);
+
+  async function loadAdminData() {
+    const token = localStorage.getItem("token");
+    try {
+      const [statsRes, usersRes, backupsRes, invitesRes] = await Promise.all([
+        fetch("http://localhost:3001/admin/stats", { headers: { Authorization: "Bearer " + token } }),
+        fetch("http://localhost:3001/admin/users", { headers: { Authorization: "Bearer " + token } }),
+        fetch("http://localhost:3001/admin/backups", { headers: { Authorization: "Bearer " + token } }),
+        fetch("http://localhost:3001/companies/invites", { headers: { Authorization: "Bearer " + token } }).catch(() => null),
+      ]);
+
+      setStats(await statsRes.json());
+      setUsers(await usersRes.json());
+      setBackups(await backupsRes.json());
+      if (invitesRes?.ok) {
+        setInvites(await invitesRes.json());
+      }
+    } catch (err) {
+      console.error("Admin data load failed", err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleInviteAction(inviteId: string, action: "approve" | "reject") {
+    const token = localStorage.getItem("token");
+    try {
+      const res = await fetch(`http://localhost:3001/companies/invites/${inviteId}/${action}`, {
+        method: "PATCH",
+        headers: { Authorization: "Bearer " + token },
+      });
+      
+      if (res.ok) {
+        loadAdminData();
+      } else {
+        const data = await res.json();
+        alert(data.message || "Erro ao processar convite");
+      }
+    } catch (err) {
+      alert("Erro ao processar convite");
+    }
+  }
+
+  async function triggerBackup(type: string) {
+    const token = localStorage.getItem("token");
+    await fetch("http://localhost:3001/admin/backups/trigger", {
+      method: "POST",
+      headers: { 
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token 
+      },
+      body: JSON.stringify({ type }),
+    });
+    loadAdminData();
+  }
+
+  async function toggleUser(id: string) {
+    const token = localStorage.getItem("token");
+    await fetch(`http://localhost:3001/admin/users/${id}/status`, {
+      method: "PATCH",
+      headers: { Authorization: "Bearer " + token },
+    });
+    loadAdminData();
+  }
+
+  const formatSize = (bytes: number) => {
+    const mb = bytes / (1024 * 1024);
+    return mb.toFixed(2) + " MB";
+  };
+
+  const filteredUsers = users.filter(u => 
+    u.email.toLowerCase().includes(search.toLowerCase()) || 
+    (u.name && u.name.toLowerCase().includes(search.toLowerCase()))
+  );
+
+  return (
+    <div className="p-8 space-y-8">
+      <div>
+        <h1 className="text-3xl font-bold">Painel Administrativo</h1>
+        <p className="text-muted-foreground mt-2">Gerencie usuários, monitore o sistema e backups.</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total de Usuários</CardTitle>
+            <UsersIcon className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats?.totalUsers || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Arquivos Armazenados</CardTitle>
+            <FileIcon className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats?.totalFiles || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Uso Total de Disco</CardTitle>
+            <DatabaseIcon className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{formatSize(stats?.totalSize || 0)}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {invites.length > 0 && (
+        <Card className="border-primary/20 bg-primary/5">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <BuildingIcon className="w-5 h-5 text-primary" />
+              <CardTitle>Convites Empresariais Pendentes</CardTitle>
+            </div>
+            <CardDescription>Solicitações de acesso à empresa aguardando aprovação</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {invites.map((invite) => (
+                <div key={invite.id} className="flex items-center justify-between p-4 rounded-lg border bg-card">
+                  <div className="flex items-center gap-3">
+                    <MailIcon className="w-4 h-4 text-muted-foreground" />
+                    <div>
+                      <p className="text-sm font-medium">{invite.userEmail}</p>
+                      <p className="text-xs text-muted-foreground flex items-center gap-1">
+                        <ClockIcon className="w-3 h-3" />
+                        {new Date(invite.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button 
+                      size="sm" 
+                      className="h-8 bg-green-600 hover:bg-green-700 text-xs"
+                      onClick={() => handleInviteAction(invite.id, "approve")}
+                    >
+                      <CheckCircle2Icon className="w-3 h-3 mr-1" />
+                      Aprovar
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="destructive"
+                      className="h-8 text-xs"
+                      onClick={() => handleInviteAction(invite.id, "reject")}
+                    >
+                      <XCircleIcon className="w-3 h-3 mr-1" />
+                      Rejeitar
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <Card>
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <div>
+                <CardTitle>Usuários</CardTitle>
+                <CardDescription>Gerenciamento de contas de acesso.</CardDescription>
+              </div>
+              <div className="relative w-48">
+                <SearchIcon className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input 
+                  placeholder="Buscar..." 
+                  className="pl-7 h-8 text-xs" 
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="max-h-[400px] overflow-y-auto">
+              <table className="w-full text-xs">
+                <thead className="sticky top-0 bg-background border-b">
+                  <tr className="text-left font-medium text-muted-foreground">
+                    <th className="pb-2 px-2">Nome/Email</th>
+                    <th className="pb-2 px-2">Status</th>
+                    <th className="pb-2 px-2 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {filteredUsers.map((user) => (
+                    <tr key={user.id} className="hover:bg-muted/50">
+                      <td className="py-3 px-2">
+                        <div className="font-medium truncate max-w-[150px]">{user.name || "Sem Nome"}</div>
+                        <div className="text-[10px] text-muted-foreground truncate max-w-[150px]">{user.email}</div>
+                      </td>
+                      <td className="py-3 px-2">
+                        <span className={cn(
+                          "px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase",
+                          user.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+                        )}>
+                          {user.isActive ? "Ativo" : "Inativo"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-2 text-right">
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => toggleUser(user.id)}>
+                          {user.isActive ? <UserXIcon className="h-3.5 w-3.5 text-red-500" /> : <UserCheckIcon className="h-3.5 w-3.5 text-green-500" />}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <div>
+                <CardTitle>Backups & Sistema</CardTitle>
+                <CardDescription>Logs de sincronização Syncovery e DB.</CardDescription>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => triggerBackup("DB")}>
+                  Backup DB
+                </Button>
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => triggerBackup("SYSTEM")}>
+                  Sync HD
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+              {backups.map((log) => (
+                <div key={log.id} className="flex items-start gap-3 p-3 rounded-lg border bg-muted/30">
+                  {log.status === "SUCCESS" ? (
+                    <CheckCircle2Icon className="w-5 h-5 text-green-500 mt-0.5" />
+                  ) : (
+                    <XCircleIcon className="w-5 h-5 text-red-500 mt-0.5" />
+                  )}
+                  <div className="flex-1">
+                    <div className="flex justify-between">
+                      <p className="text-sm font-medium">{log.type} - {log.status}</p>
+                      <span className="text-[10px] text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">{log.message}</p>
+                  </div>
+                </div>
+              ))}
+              {backups.length === 0 && (
+                <p className="text-center py-10 text-muted-foreground text-sm">Nenhum log de backup encontrado.</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
