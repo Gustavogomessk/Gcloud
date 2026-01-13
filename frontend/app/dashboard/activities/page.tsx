@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { 
-  ActivityIcon, 
-  UploadIcon, 
-  Trash2Icon, 
-  FileEditIcon, 
+import {
+  ActivityIcon,
+  UploadIcon,
+  Trash2Icon,
+  FileEditIcon,
   FolderIcon,
   ClockIcon
 } from "lucide-react";
@@ -29,11 +29,25 @@ export default function ActivitiesPage() {
 
   async function loadActivities() {
     const token = localStorage.getItem("token");
+
     try {
       const res = await fetch("http://localhost:3001/files/activities", {
-        headers: { Authorization: "Bearer " + token },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        }, credentials: "include"
       });
       const data = await res.json();
+      if (!res.ok) {
+        console.error("Erro ao carregar atividades:", data);
+        return; // NÃO seta activities
+      }
+
+      if (Array.isArray(data)) {
+        setActivities(data);
+      } else {
+        setActivities([]); // para evitar quebrar a UI
+      }
       setActivities(data);
     } catch (err) {
       console.error("Activities load failed", err);
@@ -51,6 +65,7 @@ export default function ActivitiesPage() {
     }
   };
 
+
   return (
     <div className="p-8 max-w-4xl mx-auto">
       <div className="mb-8">
@@ -59,6 +74,7 @@ export default function ActivitiesPage() {
       </div>
 
       <div className="space-y-4">
+
         {activities.map((activity) => (
           <Card key={activity.id}>
             <CardContent className="p-4 flex items-start gap-4">

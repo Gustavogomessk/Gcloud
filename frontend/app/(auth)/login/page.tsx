@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheckIcon, LockIcon, MailIcon, KeyIcon } from "lucide-react";
-
+import { api } from "@/lib/api-server";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,47 +19,36 @@ export default function LoginPage() {
   const router = useRouter();
 
   async function handleLogin() {
-    setError("");
-    setLoading(true);
+  setError("");
+  setLoading(true);
 
-    try {
-      const res = await fetch("http://localhost:3001/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email,
-          password,
-          twoFACode: requires2FA ? twoFACode : undefined,
-        }),
-      });
+  try {
+    const { data } = await api.post("/auth/login", {
+      email,
+      password,
+      twoFACode: requires2FA ? twoFACode : undefined,
+    });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.message || "Login inválido");
-        return;
-      }
-
-      if (data.requires2FA) {
-        setRequires2FA(true);
-        return;
-      }
-
-      localStorage.setItem("token", data.access_token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      
-      // Salva no cookie para o middleware
-      document.cookie = `token=${data.access_token}; path=/; max-age=${60 * 60 * 24 * 7}`; // 7 dias
-      
-      router.push("/dashboard");
-    } catch (err) {
-      setError("Erro de conexão com o servidor");
-    } finally {
-      setLoading(false);
+    if (data.requires2FA) {
+      setRequires2FA(true);
+      return;
     }
+
+    localStorage.setItem("token", data.access_token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+
+    document.cookie = `token=${data.access_token}; path=/; max-age=${60 * 60 * 24 * 7}`;
+
+    router.push("/dashboard");
+  } catch (err) {
+    setError(
+      err.response?.data?.message || "Erro de conexão com o servidor"
+    );
+  } finally {
+    setLoading(false);
   }
+}
+
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/20 via-background to-background p-4">
@@ -106,7 +95,7 @@ export default function LoginPage() {
                     <Input
                       id="password"
                       type="password"
-                      placeholder="••••••••"
+                      placeholder="••••••••••••"
                       className="pl-10 h-11"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}

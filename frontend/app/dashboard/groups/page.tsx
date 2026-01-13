@@ -101,7 +101,7 @@ export default function GroupsPage() {
         headers: { Authorization: "Bearer " + token },
       });
 
-      if (!res.ok) throw new Error("Erro ao buscar grupos");
+      
 
       const data = await res.json();
       const groupsList = Array.isArray(data) ? data : data.groups || [];
