@@ -88,13 +88,7 @@ export default function ChatsPage() {
     const token = localStorage.getItem("token");
 
     try {
-      const { data } = await api.get("/chats/users", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      console.log("API USERS:", data);
+      const { data } = await api.get("/chats/users")
       setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Users load failed", err);

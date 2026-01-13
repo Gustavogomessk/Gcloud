@@ -16,6 +16,10 @@ export class ChatsController {
   async createGroupChat(@Req() req: any, @Body() body: { name: string; description?: string }) {
     return this.chatsService.createGroupChat(req.user.sub, body.name, body.description);
   }
+  @Get("users")
+  async listUsers(@Req() req: any) {
+    return this.chatsService.listUsersForChat(req.user.sub);
+  }
 
   @Get()
   async listChats(@Req() req: any) {
@@ -45,10 +49,7 @@ export class ChatsController {
   async markAsRead(@Req() req: any, @Param("id") id: string, @Param("messageId") messageId: string) {
     return this.chatsService.markAsRead(id, req.user.sub, messageId);
   }
-  @Get("users")
-  async listUsers(@Req() req: any) {
-    return this.chatsService.listUsersForChat(req.user.sub);
-  }
+
 
 
 }
