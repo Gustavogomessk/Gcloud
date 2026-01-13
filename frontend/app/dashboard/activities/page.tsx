@@ -10,7 +10,7 @@ import {
   ClockIcon
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-
+import { api } from "@/lib/api-server";
 type Activity = {
   id: string;
   type: string;
@@ -28,33 +28,19 @@ export default function ActivitiesPage() {
   }, []);
 
   async function loadActivities() {
-    const token = localStorage.getItem("token");
+  try {
+    const res = await api.get("/files/activities");
+    const data = res.data;
 
-    try {
-      const res = await fetch("http://localhost:3001/files/activities", {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        }, credentials: "include"
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        console.error("Erro ao carregar atividades:", data);
-        return; // NÃO seta activities
-      }
-
-      if (Array.isArray(data)) {
-        setActivities(data);
-      } else {
-        setActivities([]); // para evitar quebrar a UI
-      }
-      setActivities(data);
-    } catch (err) {
-      console.error("Activities load failed", err);
-    } finally {
-      setLoading(false);
-    }
+    setActivities(Array.isArray(data) ? data : []);
+  } catch (err) {
+    console.error("Activities load failed", err);
+    setActivities([]);
+  } finally {
+    setLoading(false);
   }
+}
+
 
   const getIcon = (type: string) => {
     switch (type) {

@@ -3,7 +3,23 @@ import { PrismaService } from "../prisma/prisma.service";
 
 @Injectable()
 export class ChatsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
+  async listUsersForChat(currentUserId: string) {
+    return this.prisma.user.findMany({
+      where: {
+        id: { not: currentUserId }, // não retorna o próprio usuário
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+      },
+      orderBy: {
+        name: "asc",
+      },
+    });
+  }
+
 
   async createPrivateChat(userId: string, otherUserId: string) {
     // Verificar se já existe chat privado

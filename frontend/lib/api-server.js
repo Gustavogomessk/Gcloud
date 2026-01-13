@@ -1,4 +1,5 @@
 // lib/api.js
+"use client";
 import axios from "axios";
 
 export const api = axios.create({
@@ -8,8 +9,18 @@ export const api = axios.create({
 // interceptor (opcional)
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+
+  return config;
+});
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem("token");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
+

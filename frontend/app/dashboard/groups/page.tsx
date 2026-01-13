@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { 
-  UsersIcon, 
-  PlusIcon, 
-  UserPlusIcon, 
+import {
+  UsersIcon,
+  PlusIcon,
+  UserPlusIcon,
   MoreVerticalIcon,
   ShieldIcon,
   SearchIcon,
@@ -24,7 +24,7 @@ import { Modal } from "@/components/ui/modal";
 import { Label } from "@/components/ui/label";
 import { AuthImage } from "@/components/auth-image";
 import { AuthVideo } from "@/components/auth-video";
-
+import { api } from "@/lib/api-server";
 type Group = {
   id: string;
   name: string;
@@ -66,7 +66,7 @@ export default function GroupsPage() {
   const [canDeleteGroups, setCanDeleteGroups] = useState<Record<string, boolean>>({});
   const [canInvite, setCanInvite] = useState(false);
   const [currentUserMember, setCurrentUserMember] = useState<Member | null>(null);
-  
+
   // Modals
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -77,7 +77,7 @@ export default function GroupsPage() {
   const [isGroupFolderModalOpen, setIsGroupFolderModalOpen] = useState(false);
   const [newGroupFolderName, setNewGroupFolderName] = useState("");
   const groupFileInputRef = useRef<HTMLInputElement>(null);
-  
+
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
     if (storedUser) {
@@ -92,32 +92,25 @@ export default function GroupsPage() {
     }
   }, [selectedGroup]);
 
+  // GROUPS
+
   async function loadGroups() {
-    const token = localStorage.getItem("token");
     setLoading(true);
-
     try {
-      const res = await fetch("http://localhost:3001/groups", {
-        headers: { Authorization: "Bearer " + token },
-      });
+      const { data } = await api.get("/groups");
 
-      
-
-      const data = await res.json();
       const groupsList = Array.isArray(data) ? data : data.groups || [];
       setGroups(groupsList);
 
       const permissions: Record<string, boolean> = {};
-      const permissionChecks = groupsList.map(async (group: Group) => {
-        const canDelete = await checkDeletePermission(group.id);
-        return { id: group.id, canDelete };
-      });
+      const results = await Promise.all(
+        groupsList.map(async (group: Group) => ({
+          id: group.id,
+          canDelete: await checkDeletePermission(group.id),
+        }))
+      );
 
-      const results = await Promise.all(permissionChecks);
-      results.forEach(({ id, canDelete }) => {
-        permissions[id] = canDelete;
-      });
-
+      results.forEach(r => (permissions[r.id] = r.canDelete));
       setCanDeleteGroups(permissions);
     } catch (err) {
       console.error("Groups load failed", err);
@@ -126,68 +119,9 @@ export default function GroupsPage() {
     }
   }
 
-  async function loadGroupData(groupId: string, folderId?: string) {
-    const token = localStorage.getItem("token");
-    try {
-      const filesUrl = folderId 
-        ? `http://localhost:3001/groups/${groupId}/files?folderId=${folderId}`
-        : `http://localhost:3001/groups/${groupId}/files`;
-      
-      const [membersRes, filesRes, isOwnerRes, canInviteRes] = await Promise.all([
-        fetch(`http://localhost:3001/groups/${groupId}/members`, {
-          headers: { Authorization: "Bearer " + token },
-        }).catch(() => null),
-        fetch(filesUrl, {
-          headers: { Authorization: "Bearer " + token },
-        }),
-        fetch(`http://localhost:3001/groups/${groupId}/is-owner`, {
-          headers: { Authorization: "Bearer " + token },
-        }),
-        fetch(`http://localhost:3001/groups/${groupId}/can-invite`, {
-          headers: { Authorization: "Bearer " + token },
-        }),
-      ]);
-
-      if (membersRes?.ok) {
-        const membersData = await membersRes.json();
-        const membersList = Array.isArray(membersData) ? membersData : [];
-        setMembers(membersList);
-        
-        const currentMember = membersList.find((m: Member) => m.user.email === user.email);
-        setCurrentUserMember(currentMember || null);
-      } else {
-        setMembers([]);
-        setCurrentUserMember(null);
-      }
-
-      const filesData = await filesRes.json();
-      setGroupFiles(Array.isArray(filesData.files) ? filesData.files : []);
-      setGroupFolders(Array.isArray(filesData.folders) ? filesData.folders : []);
-
-      if (isOwnerRes?.ok) {
-        const isOwnerData = await isOwnerRes.json();
-        setCanDeleteGroups(prev => ({ ...prev, [groupId]: isOwnerData.isOwner || false }));
-      }
-
-      if (canInviteRes?.ok) {
-        const canInviteData = await canInviteRes.json();
-        setCanInvite(canInviteData.canInvite || false);
-      }
-    } catch (err) {
-      console.error("Group data load failed", err);
-      setMembers([]);
-      setGroupFiles([]);
-      setCanInvite(false);
-    }
-  }
-
   async function checkDeletePermission(groupId: string) {
-    const token = localStorage.getItem("token");
     try {
-      const res = await fetch(`http://localhost:3001/groups/${groupId}/is-owner`, {
-        headers: { Authorization: "Bearer " + token },
-      });
-      const data = await res.json();
+      const { data } = await api.get(`/groups/${groupId}/is-owner`);
       return data.isOwner || user.role === "ADMIN";
     } catch {
       return false;
@@ -196,129 +130,136 @@ export default function GroupsPage() {
 
   async function deleteGroup(groupId: string) {
     if (!confirm("Tem certeza que deseja excluir este grupo?")) return;
-    const token = localStorage.getItem("token");
+
     try {
-      const res = await fetch(`http://localhost:3001/groups/${groupId}`, {
-        method: "DELETE",
-        headers: { Authorization: "Bearer " + token },
-      });
-      if (res.ok) {
-        if (selectedGroup?.id === groupId) setSelectedGroup(null);
-        loadGroups();
-      }
-    } catch (err) { alert("Erro ao excluir grupo"); }
+      await api.delete(`/groups/${groupId}`);
+      if (selectedGroup?.id === groupId) setSelectedGroup(null);
+      loadGroups();
+    } catch {
+      alert("Erro ao excluir grupo");
+    }
   }
 
   async function createGroup() {
     if (!newGroupName.trim()) return;
-    const token = localStorage.getItem("token");
+
     try {
-      await fetch("http://localhost:3001/groups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ name: newGroupName, description: newGroupDescription }),
+      await api.post("/groups", {
+        name: newGroupName,
+        description: newGroupDescription,
       });
+
       setIsGroupModalOpen(false);
       setNewGroupName("");
       setNewGroupDescription("");
       loadGroups();
-    } catch (err) { alert("Erro ao criar grupo"); }
+    } catch {
+      alert("Erro ao criar grupo");
+    }
   }
+  async function loadGroupData(groupId: string, folderId?: string) {
+    try {
+      const filesUrl = folderId
+        ? `/groups/${groupId}/files?folderId=${folderId}`
+        : `/groups/${groupId}/files`;
 
+      const [membersRes, filesRes, isOwnerRes, canInviteRes] = await Promise.all([
+        api.get(`/groups/${groupId}/members`).catch(() => null),
+        api.get(filesUrl),
+        api.get(`/groups/${groupId}/is-owner`),
+        api.get(`/groups/${groupId}/can-invite`),
+      ]);
+
+      if (membersRes?.data) {
+        setMembers(membersRes.data);
+        const current = membersRes.data.find(
+          (m: Member) => m.user.email === user.email
+        );
+        setCurrentUserMember(current || null);
+      } else {
+        setMembers([]);
+        setCurrentUserMember(null);
+      }
+
+      setGroupFiles(filesRes.data.files || []);
+      setGroupFolders(filesRes.data.folders || []);
+
+      setCanInvite(Boolean(canInviteRes.data?.canInvite));
+      setCanDeleteGroups(prev => ({
+        ...prev,
+        [groupId]: Boolean(isOwnerRes.data?.isOwner),
+      }));
+    } catch (err) {
+      console.error("Group data load failed", err);
+      setMembers([]);
+      setGroupFiles([]);
+      setGroupFolders([]);
+      setCanInvite(false);
+    }
+  }
   async function inviteMember() {
     if (!inviteEmail.trim() || !selectedGroup) return;
-    const token = localStorage.getItem("token");
-    try {
-      const res = await fetch(`http://localhost:3001/groups/${selectedGroup.id}/members`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ email: inviteEmail, permission: invitePermission }),
-      });
-      if (res.ok) {
-        setIsInviteModalOpen(false);
-        setInviteEmail("");
-        loadGroupData(selectedGroup.id);
-      } else {
-        const data = await res.json();
-        alert(data.message || "Erro ao adicionar membro");
-      }
-    } catch (err) { alert("Erro ao convidar membro"); }
-  }
 
+    try {
+      await api.post(`/groups/${selectedGroup.id}/members`, {
+        email: inviteEmail,
+        permission: invitePermission,
+      });
+
+      setIsInviteModalOpen(false);
+      setInviteEmail("");
+      loadGroupData(selectedGroup.id);
+    } catch (err: any) {
+      alert(err.response?.data?.message || "Erro ao convidar membro");
+    }
+  }
   async function removeMember(memberId: string) {
     if (!selectedGroup || !confirm("Remover membro?")) return;
-    const token = localStorage.getItem("token");
-    try {
-      const res = await fetch(`http://localhost:3001/groups/${selectedGroup.id}/members/${memberId}`, {
-        method: "DELETE",
-        headers: { Authorization: "Bearer " + token },
-      });
-      if (res.ok) loadGroupData(selectedGroup.id);
-    } catch (err) { alert("Erro ao remover membro"); }
-  }
 
-  async function updatePermission(memberId: string, permission: "READ_ONLY" | "MODIFY") {
-    if (!selectedGroup) return;
-    const token = localStorage.getItem("token");
     try {
-      const res = await fetch(`http://localhost:3001/groups/${selectedGroup.id}/members/${memberId}/permission`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ permission }),
-      });
-      if (res.ok) loadGroupData(selectedGroup.id);
-    } catch (err) { alert("Erro ao atualizar permissão"); }
+      await api.delete(`/groups/${selectedGroup.id}/members/${memberId}`);
+      loadGroupData(selectedGroup.id);
+    } catch {
+      alert("Erro ao remover membro");
+    }
   }
-
   async function handleGroupUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !selectedGroup) return;
-    const token = localStorage.getItem("token");
+
     const formData = new FormData();
     formData.append("file", file);
     if (currentGroupFolder) formData.append("folderId", currentGroupFolder);
 
     try {
-      await fetch("http://localhost:3001/files/upload", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token },
-        body: formData,
-      });
+      await api.post("/files/upload", formData);
       loadGroupData(selectedGroup.id, currentGroupFolder || undefined);
-    } catch (err) { alert("Erro no upload"); }
-    if (groupFileInputRef.current) groupFileInputRef.current.value = "";
-  }
+    } catch {
+      alert("Erro no upload");
+    }
 
+    if (groupFileInputRef.current) {
+      groupFileInputRef.current.value = "";
+    }
+  }
   async function createGroupFolder() {
     if (!newGroupFolderName.trim() || !selectedGroup) return;
-    const token = localStorage.getItem("token");
+
     try {
-      await fetch("http://localhost:3001/files/folders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ 
-          name: newGroupFolderName, 
-          groupId: selectedGroup.id,
-          parentId: currentGroupFolder || null
-        }),
+      await api.post("/files/folders", {
+        name: newGroupFolderName,
+        groupId: selectedGroup.id,
+        parentId: currentGroupFolder || null,
       });
+
       setIsGroupFolderModalOpen(false);
       setNewGroupFolderName("");
       loadGroupData(selectedGroup.id, currentGroupFolder || undefined);
-    } catch (err) { alert("Erro ao criar pasta"); }
+    } catch {
+      alert("Erro ao criar pasta");
+    }
   }
 
-  async function deleteGroupFolder(folderId: string) {
-    if (!confirm("Excluir pasta?")) return;
-    const token = localStorage.getItem("token");
-    try {
-      const res = await fetch(`http://localhost:3001/files/folders/${folderId}`, {
-        method: "DELETE",
-        headers: { Authorization: "Bearer " + token },
-      });
-      if (res.ok) loadGroupData(selectedGroup!.id, currentGroupFolder || undefined);
-    } catch (err) { alert("Erro ao excluir pasta"); }
-  }
 
   const formatSize = (bytes: number) => {
     if (bytes === 0) return "0 B";
@@ -346,12 +287,12 @@ export default function GroupsPage() {
         {/* Lista de Grupos */}
         <div className="lg:col-span-1 space-y-4 overflow-y-auto pr-4">
           {groups.map((group) => (
-            <Card 
-              key={group.id} 
+            <Card
+              key={group.id}
               className={cn(
                 "cursor-pointer hover:border-primary/40 transition-all duration-300 rounded-2xl border-2 relative group",
-                selectedGroup?.id === group.id 
-                  ? "border-primary bg-primary/5 shadow-lg shadow-primary/5" 
+                selectedGroup?.id === group.id
+                  ? "border-primary bg-primary/5 shadow-lg shadow-primary/5"
                   : "border-transparent bg-secondary/30"
               )}
               onClick={() => {
@@ -431,11 +372,11 @@ export default function GroupsPage() {
                             </span>
                           </td>
                           <td className="p-6">
-                             {canInvite && member.role !== "OWNER" && (
-                                <Button variant="ghost" size="icon" className="text-red-500" onClick={() => removeMember(member.id)}>
-                                  <Trash2Icon className="w-4 h-4" />
-                                </Button>
-                             )}
+                            {canInvite && member.role !== "OWNER" && (
+                              <Button variant="ghost" size="icon" className="text-red-500" onClick={() => removeMember(member.id)}>
+                                <Trash2Icon className="w-4 h-4" />
+                              </Button>
+                            )}
                           </td>
                         </tr>
                       ))}

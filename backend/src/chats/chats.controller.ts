@@ -5,7 +5,7 @@ import { ChatsService } from "./chats.service";
 @Controller("chats")
 @UseGuards(JwtAuthGuard)
 export class ChatsController {
-  constructor(private readonly chatsService: ChatsService) {}
+  constructor(private readonly chatsService: ChatsService) { }
 
   @Post("private")
   async createPrivateChat(@Req() req: any, @Body("userId") otherUserId: string) {
@@ -45,5 +45,11 @@ export class ChatsController {
   async markAsRead(@Req() req: any, @Param("id") id: string, @Param("messageId") messageId: string) {
     return this.chatsService.markAsRead(id, req.user.sub, messageId);
   }
+  @Get("users")
+  async listUsers(@Req() req: any) {
+    return this.chatsService.listUsersForChat(req.user.sub);
+  }
+
+
 }
 

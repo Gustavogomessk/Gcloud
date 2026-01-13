@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { 
-  UsersIcon, 
-  FileIcon, 
-  DatabaseIcon, 
-  UserCheckIcon, 
+import {
+  UsersIcon,
+  FileIcon,
+  DatabaseIcon,
+  UserCheckIcon,
   UserXIcon,
   SearchIcon,
   CheckCircle2Icon,
@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api-server";
 
 // --- Tipagens ---
 type UserStats = {
@@ -52,6 +53,7 @@ type CompanyInvite = {
 };
 
 export default function AdminPage() {
+  const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
   const [stats, setStats] = useState<UserStats | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [backups, setBackups] = useState<BackupLog[]>([]);
@@ -64,94 +66,70 @@ export default function AdminPage() {
   }, []);
 
   async function loadAdminData() {
-    const token = localStorage.getItem("token");
-    setLoading(true);
-    
-    try {
-      const [statsRes, usersRes, backupsRes, invitesRes] = await Promise.all([
-        fetch("http://localhost:3001/admin/stats", { headers: { Authorization: "Bearer " + token } }),
-        fetch("http://localhost:3001/admin/users", { headers: { Authorization: "Bearer " + token } }),
-        fetch("http://localhost:3001/admin/backups", { headers: { Authorization: "Bearer " + token } }),
-        fetch("http://localhost:3001/companies/invites", { headers: { Authorization: "Bearer " + token } }).catch(() => null),
-      ]);
+  setLoading(true);
 
-      // Processar Stats
-      if (statsRes.ok) setStats(await statsRes.json());
+  try {
+    const [statsRes, usersRes, backupsRes, invitesRes] = await Promise.all([
+      api.get("/admin/stats"),
+      api.get("/admin/users"),
+      api.get("/admin/backups"),
+      api.get("/companies/invites"),
+    ]);
 
-      // Processar Usuários (Garante que seja Array)
-      if (usersRes.ok) {
-        const userData = await usersRes.json();
-        setUsers(Array.isArray(userData) ? userData : []);
-      } else {
-        setUsers([]);
-      }
-
-      // Processar Backups
-      if (backupsRes.ok) {
-        const backupData = await backupsRes.json();
-        setBackups(Array.isArray(backupData) ? backupData : []);
-      } else {
-        setBackups([]);
-      }
-
-      // Processar Convites
-      if (invitesRes?.ok) {
-        const inviteData = await invitesRes.json();
-        setInvites(Array.isArray(inviteData) ? inviteData : []);
-      }
-
-    } catch (err) {
-      console.error("Erro ao carregar dados administrativos:", err);
-      // Fallback para evitar que o .filter quebre a UI
-      setUsers([]);
-      setBackups([]);
-      setInvites([]);
-    } finally {
-      setLoading(false);
-    }
+    setStats(statsRes.data);
+    setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
+    setBackups(Array.isArray(backupsRes.data) ? backupsRes.data : []);
+    setInvites(Array.isArray(invitesRes.data) ? invitesRes.data : []);
+  } catch (err) {
+    console.error("Erro ao carregar dados administrativos:", err);
+    setUsers([]);
+    setBackups([]);
+    setInvites([]);
+  } finally {
+    setLoading(false);
   }
+}
+
 
   // --- Ações ---
-  async function handleInviteAction(inviteId: string, action: "approve" | "reject") {
-    const token = localStorage.getItem("token");
+
+  async function handleInviteAction(
+    inviteId: string,
+    action: "approve" | "reject"
+  ) {
     try {
-      const res = await fetch(`http://localhost:3001/companies/invites/${inviteId}/${action}`, {
-        method: "PATCH",
-        headers: { Authorization: "Bearer " + token },
-      });
-      
-      if (res.ok) {
-        loadAdminData();
-      } else {
-        const data = await res.json();
-        alert(data.message || "Erro ao processar convite");
-      }
-    } catch (err) {
-      alert("Erro ao processar convite");
+      await api.patch(`/companies/invites/${inviteId}/${action}`);
+      loadAdminData();
+    } catch (err: any) {
+      alert(
+        err?.response?.data?.message || "Erro ao processar convite"
+      );
     }
   }
 
+
   async function triggerBackup(type: string) {
-    const token = localStorage.getItem("token");
-    await fetch("http://localhost:3001/admin/backups/trigger", {
-      method: "POST",
-      headers: { 
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token 
-      },
-      body: JSON.stringify({ type }),
-    });
-    loadAdminData();
+     try {
+      await api.patch("/admin/backups/trigger", { type });
+      loadAdminData();
+    } catch (err: any) {
+      alert(
+        err?.response?.data?.message || "Erro ao processar convite"
+      );
+    }
   }
 
   async function toggleUser(id: string) {
-    const token = localStorage.getItem("token");
-    await fetch(`http://localhost:3001/admin/users/${id}/status`, {
-      method: "PATCH",
-      headers: { Authorization: "Bearer " + token },
-    });
-    loadAdminData();
+      try {
+      await api.patch(`/admin/users/${id}/status`);
+      loadAdminData();
+    } catch (err: any) {
+      alert(
+        err?.response?.data?.message || "Erro ao processar convite"
+      );
+    }
   }
+  
 
   const formatSize = (bytes: number) => {
     const mb = bytes / (1024 * 1024);
@@ -160,8 +138,8 @@ export default function AdminPage() {
 
   // --- Filtro Seguro ---
   // Usamos (users || []) para garantir que nunca tentamos filtrar null/undefined
-  const filteredUsers = (Array.isArray(users) ? users : []).filter(u => 
-    u.email.toLowerCase().includes(search.toLowerCase()) || 
+  const filteredUsers = (Array.isArray(users) ? users : []).filter(u =>
+    u.email.toLowerCase().includes(search.toLowerCase()) ||
     (u.name && u.name.toLowerCase().includes(search.toLowerCase()))
   );
 
@@ -232,16 +210,16 @@ export default function AdminPage() {
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Button 
-                      size="sm" 
+                    <Button
+                      size="sm"
                       className="h-8 bg-green-600 hover:bg-green-700 text-xs"
                       onClick={() => handleInviteAction(invite.id, "approve")}
                     >
                       <CheckCircle2Icon className="w-3 h-3 mr-1" />
                       Aprovar
                     </Button>
-                    <Button 
-                      size="sm" 
+                    <Button
+                      size="sm"
                       variant="destructive"
                       className="h-8 text-xs"
                       onClick={() => handleInviteAction(invite.id, "reject")}
@@ -268,9 +246,9 @@ export default function AdminPage() {
               </div>
               <div className="relative w-48">
                 <SearchIcon className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                <Input 
-                  placeholder="Buscar..." 
-                  className="pl-7 h-8 text-xs" 
+                <Input
+                  placeholder="Buscar..."
+                  className="pl-7 h-8 text-xs"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />

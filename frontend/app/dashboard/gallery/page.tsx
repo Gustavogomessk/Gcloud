@@ -13,7 +13,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
+import { api } from "@/lib/api-server";
 type FileItem = {
   id: string;
   fileName: string;
@@ -47,75 +47,83 @@ export default function GalleryPage() {
   }, [selectedItem, showPreview]);
 
   async function loadGallery() {
-    const token = localStorage.getItem("token");
-    try {
-      const res = await fetch("http://localhost:3001/files", {
-        headers: { Authorization: "Bearer " + token },
-      });
-      const data = await res.json();
-      const files = data.files || [];
-      
-      const galleryItems = files.filter((f: FileItem) => 
-        f.mimeType?.startsWith("image/") || f.mimeType?.startsWith("video/")
-      );
-      
-      setItems(galleryItems);
-    } catch (err) {
-      console.error("Gallery load failed", err);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const token = localStorage.getItem("token");
 
-  async function loadPreview() {
-    if (!selectedItem) return;
-    const token = localStorage.getItem("token");
-    try {
-      const res = await fetch(`http://localhost:3001/files/${selectedItem.id}/view`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        setPreviewSrc(url);
-      }
-    } catch (err) {
-      console.error("Preview load failed", err);
-    }
-  }
-
-  async function downloadFile(file: FileItem) {
-    const token = localStorage.getItem("token");
-    const res = await fetch(`http://localhost:3001/files/${file.id}/download`, {
-      headers: { Authorization: "Bearer " + token },
+  try {
+    const { data } = await api.get("/files", {
+      headers: { Authorization: `Bearer ${token}` },
     });
-    const blob = await res.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file.originalName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
 
-  async function deleteFile(id: string) {
-    if (!confirm("Tem certeza que deseja excluir este arquivo?")) return;
-    const token = localStorage.getItem("token");
-    try {
-      await fetch(`http://localhost:3001/files/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: "Bearer " + token },
-      });
-      loadGallery();
-      if (selectedItem?.id === id) {
-        setShowPreview(false);
-        setSelectedItem(null);
-      }
-    } catch (err) {
-      console.error("Delete failed", err);
-    }
+    const files = data.files || [];
+
+    const galleryItems = files.filter((f: FileItem) =>
+      f.mimeType?.startsWith("image/") || f.mimeType?.startsWith("video/")
+    );
+
+    setItems(galleryItems);
+  } catch (err) {
+    console.error("Gallery load failed", err);
+  } finally {
+    setLoading(false);
   }
+}
+
+async function loadPreview() {
+  if (!selectedItem) return;
+
+  const token = localStorage.getItem("token");
+
+  try {
+    const res = await api.get(`/files/${selectedItem.id}/view`, {
+      headers: { Authorization: `Bearer ${token}` },
+      responseType: "blob",
+    });
+
+    const url = URL.createObjectURL(res.data);
+    setPreviewSrc(url);
+  } catch (err) {
+    console.error("Preview load failed", err);
+  }
+}
+
+async function downloadFile(file: FileItem) {
+  const token = localStorage.getItem("token");
+
+  const res = await api.get(`/files/${file.id}/download`, {
+    headers: { Authorization: `Bearer ${token}` },
+    responseType: "blob",
+  });
+
+  const url = window.URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.originalName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function deleteFile(id: string) {
+  if (!confirm("Tem certeza que deseja excluir este arquivo?")) return;
+
+  const token = localStorage.getItem("token");
+
+  try {
+    await api.delete(`/files/${id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    loadGallery();
+
+    if (selectedItem?.id === id) {
+      setShowPreview(false);
+      setSelectedItem(null);
+    }
+  } catch (err) {
+    console.error("Delete failed", err);
+  }
+}
+
 
   const filteredItems = items.filter(i => i.originalName.toLowerCase().includes(search.toLowerCase()));
 

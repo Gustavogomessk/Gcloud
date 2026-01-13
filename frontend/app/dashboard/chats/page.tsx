@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { 
-  MessageCircleIcon, 
-  PlusIcon, 
-  SendIcon, 
+import {
+  MessageCircleIcon,
+  PlusIcon,
+  SendIcon,
   SearchIcon,
   UsersIcon,
   XIcon,
@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Label } from "@/components/ui/label";
-
+import { api } from "@/lib/api-server";
 type Chat = {
   id: string;
   name: string | null;
@@ -36,11 +36,10 @@ type Chat = {
   updatedAt: string;
 };
 
-type User = {
-  id: string;
-  name: string;
-  email: string;
-};
+type User = { id: string; name: string; email: string };
+
+
+
 
 export default function ChatsPage() {
   const [chats, setChats] = useState<Chat[]>([]);
@@ -81,151 +80,138 @@ export default function ChatsPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  async function loadChats() {
-    const token = localStorage.getItem("token");
-    try {
-      const res = await fetch("http://localhost:3001/chats", {
-        headers: { Authorization: "Bearer " + token },
-      });
-      const data = await res.json();
-      setChats(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error("Chats load failed", err);
-    } finally {
-      setLoading(false);
-    }
-  }
+
+
+
 
   async function loadUsers() {
     const token = localStorage.getItem("token");
+
     try {
-      const res = await fetch("http://localhost:3001/admin/users", {
-        headers: { Authorization: "Bearer " + token },
+      const { data } = await api.get("/chats/users", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
-      const data = await res.json();
+
+      console.log("API USERS:", data);
       setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Users load failed", err);
     }
   }
 
-  async function loadChatMessages(chatId: string) {
-    const token = localStorage.getItem("token");
+
+
+
+
+  // =======================
+  // LOAD CHATS
+  // =======================
+  async function loadChats() {
     try {
-      const res = await fetch(`http://localhost:3001/chats/${chatId}`, {
-        headers: { Authorization: "Bearer " + token },
-      });
-      const data = await res.json();
-      if (data.messages) {
-        setMessages(Array.isArray(data.messages) ? data.messages : []);
-      }
+      const { data } = await api.get("/chats");
+      setChats(Array.isArray(data) ? data : []);
     } catch (err) {
-      console.error("Messages load failed", err);
+      console.error("Chats load failed", err);
+      setChats([]);
+    } finally {
+      setLoading(false);
     }
   }
 
+  // =======================
+  // LOAD CHAT MESSAGES
+  // =======================
+  async function loadChatMessages(chatId: string) {
+    try {
+      const { data } = await api.get(`/chats/${chatId}`);
+      setMessages(Array.isArray(data?.messages) ? data.messages : []);
+    } catch (err) {
+      console.error("Messages load failed", err);
+      setMessages([]);
+    }
+  }
+
+  // =======================
+  // SEND MESSAGE
+  // =======================
   async function sendMessage() {
     if (!newMessage.trim() || !selectedChat) return;
 
-    const token = localStorage.getItem("token");
     try {
-      const res = await fetch(`http://localhost:3001/chats/${selectedChat.id}/messages`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: JSON.stringify({ content: newMessage, type: "TEXT" }),
+      await api.post(`/chats/${selectedChat.id}/messages`, {
+        content: newMessage,
+        type: "TEXT",
       });
 
-      if (res.ok) {
-        setNewMessage("");
-        loadChatMessages(selectedChat.id);
-        loadChats(); // Atualizar lista de chats
-      }
+      setNewMessage("");
+      loadChatMessages(selectedChat.id);
+      loadChats();
     } catch (err) {
       console.error("Send message failed", err);
     }
   }
 
+  // =======================
+  // CREATE PRIVATE CHAT
+  // =======================
   async function createPrivateChat(userId: string) {
-    const token = localStorage.getItem("token");
     try {
-      const res = await fetch("http://localhost:3001/chats/private", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: JSON.stringify({ userId }),
-      });
+      const { data } = await api.post("/chats/private", { userId });
 
-      if (res.ok) {
-        const chat = await res.json();
-        setIsNewChatModalOpen(false);
-        setSearchUser("");
-        loadChats();
-        setSelectedChat(chat);
-      }
+      setIsNewChatModalOpen(false);
+      setSearchUser("");
+      loadChats();
+      setSelectedChat(data);
     } catch (err) {
       console.error("Create chat failed", err);
       alert("Erro ao criar conversa");
     }
   }
 
+  // =======================
+  // CREATE GROUP CHAT
+  // =======================
   async function createGroupChat() {
     if (!newGroupName.trim()) return;
 
-    const token = localStorage.getItem("token");
     try {
-      const res = await fetch("http://localhost:3001/chats/group", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: JSON.stringify({ name: newGroupName, description: newGroupDescription }),
+      const { data } = await api.post("/chats/group", {
+        name: newGroupName,
+        description: newGroupDescription,
       });
 
-      if (res.ok) {
-        const chat = await res.json();
-        setIsNewGroupModalOpen(false);
-        setNewGroupName("");
-        setNewGroupDescription("");
-        loadChats();
-        setSelectedChat(chat);
-      }
+      setIsNewGroupModalOpen(false);
+      setNewGroupName("");
+      setNewGroupDescription("");
+      loadChats();
+      setSelectedChat(data);
     } catch (err) {
       console.error("Create group failed", err);
       alert("Erro ao criar grupo");
     }
   }
 
+  // =======================
+  // INVITE TO GROUP
+  // =======================
   async function inviteToGroup() {
     if (!inviteEmail.trim() || !selectedChat) return;
 
-    const token = localStorage.getItem("token");
     try {
-      const res = await fetch(`http://localhost:3001/chats/${selectedChat.id}/members`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: JSON.stringify({ email: inviteEmail }),
+      await api.post(`/chats/${selectedChat.id}/members`, {
+        email: inviteEmail,
       });
 
-      if (res.ok) {
-        setIsInviteModalOpen(false);
-        setInviteEmail("");
-        loadChatMessages(selectedChat.id);
-        loadChats();
-      } else {
-        const data = await res.json();
-        alert(data.message || "Erro ao adicionar membro");
-      }
-    } catch (err) {
-      alert("Erro ao convidar membro");
+      setIsInviteModalOpen(false);
+      setInviteEmail("");
+      loadChatMessages(selectedChat.id);
+      loadChats();
+    } catch (err: any) {
+      alert(
+        err?.response?.data?.message || "Erro ao adicionar membro"
+      );
     }
   }
 
@@ -243,14 +229,14 @@ export default function ChatsPage() {
     </div>;
   };
 
-  const filteredChats = chats.filter(chat => 
+  const filteredChats = chats.filter(chat =>
     getChatName(chat).toLowerCase().includes(search.toLowerCase())
   );
 
-  const filteredUsers = users.filter(u => 
-    u.id !== currentUser.id && 
-    (u.name?.toLowerCase().includes(searchUser.toLowerCase()) || 
-     u.email.toLowerCase().includes(searchUser.toLowerCase()))
+  const filteredUsers = users.filter(u =>
+    u.id !== currentUser.id &&
+    (u.name?.toLowerCase().includes(searchUser.toLowerCase()) ||
+      u.email.toLowerCase().includes(searchUser.toLowerCase()))
   );
 
   return (
@@ -261,17 +247,17 @@ export default function ChatsPage() {
           <div className="flex items-center justify-between mb-4">
             <h1 className="text-2xl font-black text-primary tracking-tighter">Mensagens</h1>
             <div className="flex gap-2">
-              <Button 
-                variant="ghost" 
-                size="icon" 
+              <Button
+                variant="ghost"
+                size="icon"
                 className="rounded-full"
                 onClick={() => setIsNewChatModalOpen(true)}
               >
                 <MessageCircleIcon className="w-5 h-5" />
               </Button>
-              <Button 
-                variant="ghost" 
-                size="icon" 
+              <Button
+                variant="ghost"
+                size="icon"
                 className="rounded-full"
                 onClick={() => setIsNewGroupModalOpen(true)}
               >
@@ -281,8 +267,8 @@ export default function ChatsPage() {
           </div>
           <div className="relative">
             <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input 
-              placeholder="Buscar conversas..." 
+            <Input
+              placeholder="Buscar conversas..."
               className="pl-10 h-10 rounded-xl border-primary/10"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -350,8 +336,8 @@ export default function ChatsPage() {
                 </div>
               </div>
               {selectedChat.type === "GROUP" && (
-                <Button 
-                  variant="ghost" 
+                <Button
+                  variant="ghost"
                   size="sm"
                   onClick={() => setIsInviteModalOpen(true)}
                   className="rounded-xl"
@@ -374,8 +360,8 @@ export default function ChatsPage() {
                   >
                     <div className={cn(
                       "max-w-[70%] rounded-2xl px-4 py-2 shadow-sm",
-                      isOwn 
-                        ? "bg-primary text-primary-foreground" 
+                      isOwn
+                        ? "bg-primary text-primary-foreground"
                         : "bg-card border border-primary/10"
                     )}>
                       {!isOwn && (
@@ -401,7 +387,7 @@ export default function ChatsPage() {
                   onChange={(e) => setNewMessage(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && sendMessage()}
                 />
-                <Button 
+                <Button
                   className="rounded-2xl bg-primary px-6"
                   onClick={sendMessage}
                 >

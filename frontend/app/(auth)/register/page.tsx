@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheckIcon, LockIcon, MailIcon, UserIcon, BuildingIcon, UserCircleIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-
+import { api } from "@/lib/api-server";
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,25 +31,16 @@ export default function RegisterPage() {
     }
 
     try {
-      const res = await fetch("http://localhost:3001/auth/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
+      const res = await api.post("/auth/register", {
           email,
           password,
           name,
           accountType,
           companyAdminEmail: accountType === "ENTERPRISE" ? companyAdminEmail : undefined,
-        }),
-      });
+        })
+    
 
-      if (!res.ok) {
-        const data = await res.json();
-        setError(data.message || "Erro ao cadastrar");
-        return;
-      }
+      
 
       if (accountType === "ENTERPRISE") {
         alert("Conta criada com sucesso! Um convite foi enviado ao administrador da empresa. Você receberá acesso assim que o convite for aprovado.");
