@@ -5,14 +5,14 @@ import { UsersModule } from './users/users.module';
 import { GroupsModule } from './groups/groups.module';
 import { ChatsModule } from './chats/chats.module';
 import { CompaniesModule } from './companies/companies.module';
-import { ConfigModule } from "@nestjs/config";
+//import { ConfigModule } from "@nestjs/config";
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,   // 🔴 SEM ISSO QUEBRA
-    }),
+    //ConfigModule.forRoot({
+    //  isGlobal: true,   // 🔴 SEM ISSO QUEBRA
+    //}),
     PrismaModule,
     AuthModule, 
     FilesModule, 
