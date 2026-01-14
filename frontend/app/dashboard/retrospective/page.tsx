@@ -36,7 +36,7 @@ export default function RetrospectivePage() {
     setStats({
       totalFiles: files.length,
       totalPhotos: photos.length,
-      mostActiveMonth: "Junho",
+      mostActiveMonth: "Fevereiro",
       totalSpaceUsed: totalSize,
       topPhotos: photos.slice(0, 5),
     });

@@ -146,14 +146,29 @@ export class AuthService {
 
   async enable2FA(userId: string, code: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || !user.twoFASecret) throw new BadRequestException("2FA não configurado");
+    if (!user || !user.twoFASecret) throw new BadRequestException("2FA não configurado. Gere o QR e tente novamente.");
 
-    const isValid = authenticator.verify({
-      token: code,
-      secret: user.twoFASecret!,
-    });
+    const token = (code || "").toString().replace(/\D+/g, "").trim();
+    if (!/^[0-9]{6}$/.test(token)) {
+      throw new BadRequestException("Código 2FA inválido. Deve conter 6 dígitos.");
+    }
 
-    if (!isValid) throw new BadRequestException("Código inválido");
+    // allow ±1 step to account for small clock skew (usually 30s per step)
+    let isValid = false;
+    const previousOptions = { ...(authenticator.options || {}) } as any;
+    try {
+      authenticator.options = { ...(authenticator.options || {}), window: 1 };
+      isValid = authenticator.check(token, user.twoFASecret!);
+    } finally {
+      authenticator.options = previousOptions;
+    }
+
+    if (!isValid) {
+      // Warning for debugging in dev; do not log secrets in production
+      // eslint-disable-next-line no-console
+      console.warn(`Failed 2FA verification for user ${userId} (token length=${token.length})`);
+      throw new BadRequestException("Código 2FA inválido ou expirado. Verifique o horário do seu dispositivo e tente novamente.");
+    }
 
     await this.prisma.user.update({
       where: { id: userId },
@@ -162,4 +177,51 @@ export class AuthService {
 
     return { message: "2FA habilitado com sucesso" };
   }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new BadRequestException("Usuário não encontrado");
+
+    const match = await bcrypt.compare(currentPassword, user.password);
+    if (!match) throw new UnauthorizedException("Senha atual inválida");
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await this.prisma.user.update({ where: { id: userId }, data: { password: hashed } });
+
+    return { message: "Senha alterada com sucesso" };
+  }
+
+  async disable2FA(userId: string, code?: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.twoFAEnabled) throw new BadRequestException("2FA não está habilitado para este usuário");
+
+    if (!code) {
+      throw new BadRequestException("Código 2FA obrigatório para desabilitar");
+    }
+
+    const token = (code || "").toString().replace(/\D+/g, "").trim();
+    if (!/^[0-9]{6}$/.test(token)) {
+      throw new BadRequestException("Código 2FA inválido. Deve conter 6 dígitos.");
+    }
+
+    // reuse the same window tolerance
+    let isValid = false;
+    const previousOptions = { ...(authenticator.options || {}) } as any;
+    try {
+      authenticator.options = { ...(authenticator.options || {}), window: 1 };
+      isValid = authenticator.check(token, user.twoFASecret!);
+    } finally {
+      authenticator.options = previousOptions;
+    }
+
+    if (!isValid) {
+      // eslint-disable-next-line no-console
+      console.warn(`Failed 2FA disable verification for user ${userId} (token length=${token.length})`);
+      throw new BadRequestException("Código 2FA inválido ou expirado. Verifique o horário do seu dispositivo e tente novamente.");
+    }
+
+    await this.prisma.user.update({ where: { id: userId }, data: { twoFAEnabled: false, twoFASecret: null } });
+    return { message: "2FA desabilitado com sucesso" };
+  }
+
 }

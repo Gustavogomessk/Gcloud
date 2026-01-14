@@ -10,7 +10,8 @@ import {
   LogOutIcon,
   ActivityIcon,
   TrophyIcon,
-  MessageCircleIcon
+  MessageCircleIcon,
+  UserCircleIcon
 } from "lucide-react";
 import { cn, parseLocalJSON } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -23,6 +24,7 @@ const menuItems = [
   { name: "Chats", href: "/dashboard/chats", icon: MessageCircleIcon },
   { name: "Atividades", href: "/dashboard/activities", icon: ActivityIcon },
   { name: "Retrospectiva", href: "/dashboard/retrospective", icon: TrophyIcon },
+  { name: "Perfil", href: "/dashboard/profile", icon: UserCircleIcon },
 ];
 
 const adminItems = [

@@ -44,8 +44,8 @@ async register(@Body() body: { name: string; email: string; password: string; ac
 
 
   @Post("login")
-  async login(@Body() body: { email: string; password: string }) {
-    const { email, password } = body;
+  async login(@Body() body: { email: string; password: string; twoFACode?: string }) {
+    const { email, password, twoFACode } = body;
 
     // Buscar usuários com esse email
     const users = await this.prisma.user.findMany({ where: { email } });
@@ -67,13 +67,8 @@ async register(@Body() body: { name: string; email: string; password: string; ac
       };
     }
 
-    // Senha (hash) válida? (supondo bcrypt)
-    const user = users[0];
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) throw new UnauthorizedException("Email ou senha inválidos");
-
-    // Gerar JWT
-    return this.authService.generateToken(user);
+    // Defer to authService.login which handles 2FA logic
+    return this.authService.login(email, password, twoFACode);
   }
 
   @Post("select-environment")
@@ -96,5 +91,18 @@ async register(@Body() body: { name: string; email: string; password: string; ac
   @UseGuards(JwtAuthGuard)
   async enable2FA(@Req() req: any, @Body("code") code: string) {
     return this.authService.enable2FA(req.user.sub, code);
+  }
+
+  @Post("2fa/disable")
+  @UseGuards(JwtAuthGuard)
+  async disable2FA(@Req() req: any, @Body("code") code: string) {
+    return this.authService.disable2FA(req.user.sub, code);
+  }
+
+  @Post("change-password")
+  @UseGuards(JwtAuthGuard)
+  async changePassword(@Req() req: any, @Body() body: { currentPassword: string; newPassword: string }) {
+    const { currentPassword, newPassword } = body;
+    return this.authService.changePassword(req.user.sub, currentPassword, newPassword);
   }
 }
