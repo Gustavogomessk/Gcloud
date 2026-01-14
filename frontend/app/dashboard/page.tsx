@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { AuthImage } from "@/components/auth-image";
 import { AuthVideo } from "@/components/auth-video";
 import { Modal } from "@/components/ui/modal";
+import { useDialog } from "@/components/DialogProvider";
 import { Label } from "@/components/ui/label";
 
 type FileItem = {
@@ -63,6 +64,7 @@ export default function DashboardPage() {
   const [user, setUser] = useState<any>(null); // estado do usuário
   const [mounted, setMounted] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { showDialog, showConfirm } = useDialog();
 
   useEffect(() => {
     loadContent();
@@ -159,7 +161,8 @@ export default function DashboardPage() {
   }
 
   async function deleteFolder(folderId: string) {
-    if (!confirm("Tem certeza que deseja excluir esta pasta? Arquivos e subpastas dentro dela também serão removidos.")) return;
+    const confirmed = await showConfirm({ title: "Confirmar", description: "Tem certeza que deseja excluir esta pasta? Arquivos e subpastas dentro dela também serão removidos.", confirmText: "Excluir" });
+    if (!confirmed) return;
 
     const token = localStorage.getItem("token");
     try {
@@ -172,15 +175,16 @@ export default function DashboardPage() {
         loadContent();
       } else {
         const data = await res.json();
-        alert(data.message || "Erro ao excluir pasta");
+        await showDialog({ title: "Erro", description: data.message || "Erro ao excluir pasta" });
       }
     } catch (err) {
-      alert("Erro ao excluir pasta");
+      await showDialog({ title: "Erro", description: "Erro ao excluir pasta" });
     }
   }
 
   async function deleteFile(id: string) {
-    if (!confirm("Tem certeza que deseja excluir?")) return;
+    const confirmed = await showConfirm({ title: "Confirmar", description: "Tem certeza que deseja excluir?", confirmText: "Excluir" });
+    if (!confirmed) return;
 
     const token = localStorage.getItem("token");
     try {

@@ -67,6 +67,32 @@ export class CompaniesController {
     });
   }
 
+  // Returns both pending and accepted invites for the company (enterprise admins)
+  @Patch("company-invites/:inviteId/disable")
+  @UseGuards(JwtAuthGuard)
+  async disableUserFromInvite(@Param('inviteId') inviteId: string, @Req() req: any) {
+    return this.companiesService.disableUserFromInvite(inviteId, req.user.sub);
+  }
+
+  @Patch("company-invites/:inviteId/enable")
+  @UseGuards(JwtAuthGuard)
+  async enableUserFromInvite(@Param('inviteId') inviteId: string, @Req() req: any) {
+    return this.companiesService.enableUserFromInvite(inviteId, req.user.sub);
+  }
+
+  @Get("company-invites")
+  @UseGuards(JwtAuthGuard)
+  async getCompanyInvites(@Req() req: any) {
+    // Return invites with attached user isActive state
+    const invites = await this.companiesService.getCompanyInvitesWithAccepted(req.user.sub);
+    // Map invites to include user info
+    const enriched = await Promise.all(invites.map(async (inv) => {
+      const user = await this.prisma.user.findUnique({ where: { email: inv.userEmail }, select: { id: true, isActive: true } });
+      return { ...inv, user: user || null };
+    }));
+    return enriched;
+  }
+
   @Patch("company-invites/:inviteId/approve")
   @UseGuards(JwtAuthGuard)
   async approveInvite(@Param("inviteId") inviteId: string, @Req() req: any) {

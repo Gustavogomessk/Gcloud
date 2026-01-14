@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { ShieldCheckIcon, LockIcon, MailIcon, UserIcon, BuildingIcon, UserCircleIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api-server";
+import { useDialog } from "@/components/DialogProvider";
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,6 +20,8 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+  const { showDialog } = useDialog();
 
   async function handleRegister() {
     setError("");
@@ -43,7 +46,7 @@ export default function RegisterPage() {
       
 
       if (accountType === "ENTERPRISE") {
-        alert("Conta criada com sucesso! Um convite foi enviado ao administrador da empresa. Você receberá acesso assim que o convite for aprovado.");
+        await showDialog({ title: "Sucesso", description: "Conta criada com sucesso! Um convite foi enviado ao administrador da empresa. Você receberá acesso assim que o convite for aprovado." });
       }
 
       router.push("/login");

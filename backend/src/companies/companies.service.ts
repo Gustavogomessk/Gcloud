@@ -70,6 +70,37 @@ export class CompaniesService {
     return company.invites;
   }
 
+  async getCompanyInvitesWithAccepted(userId: string) {
+    const adminUser = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!adminUser) throw new NotFoundException("Usuário não encontrado");
+
+    const company = await this.prisma.company.findFirst({
+      where: {
+        OR: [
+          { adminId: adminUser.id },
+          { id: adminUser.companyId || undefined },
+        ],
+      },
+      include: {
+        invites: {
+          where: { status: { in: ["PENDING", "APPROVED"] } },
+          orderBy: { createdAt: "desc" },
+          include: {
+            invitedBy: {
+              select: { id: true, email: true, name: true }
+            }
+          }
+        },
+      },
+    });
+
+    if (!company) {
+      return [];
+    }
+
+    return company.invites;
+  }
+
   async approveInvite(inviteId: string, adminId: string) {
     const invite = await this.prisma.companyInvite.findUnique({
       where: { id: inviteId },
@@ -161,6 +192,72 @@ export class CompaniesService {
     return { message: "Convite rejeitado" };
   }
 
+  async disableUserFromInvite(inviteId: string, adminId: string) {
+    const invite = await this.prisma.companyInvite.findUnique({
+      where: { id: inviteId },
+      include: { company: true },
+    });
+
+    if (!invite) throw new NotFoundException('Convite não encontrado');
+
+    if (invite.status !== 'APPROVED') {
+      throw new BadRequestException('Só é possível desativar usuários de convites já aprovados');
+    }
+
+    const company = invite.company;
+    const adminUser = await this.prisma.user.findUnique({ where: { id: adminId } });
+    if (!adminUser) throw new ForbiddenException('Você não tem permissão para desativar este usuário');
+
+    const isPrimaryAdmin = company.adminId === adminUser.id;
+    const isCompanyAdminMember = adminUser.companyId === company.id && adminUser.role === 'ADMIN';
+
+    if (!isPrimaryAdmin && !isCompanyAdminMember) {
+      throw new ForbiddenException('Você não tem permissão para desativar este usuário');
+    }
+
+    // Find user by email
+    const user = await this.prisma.user.findUnique({ where: { email: invite.userEmail } });
+    if (!user) throw new NotFoundException('Usuário não encontrado para o email do convite');
+
+    // Update isActive to false
+    await this.prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+
+    return { message: 'Usuário desativado com sucesso' };
+  }
+
+  async enableUserFromInvite(inviteId: string, adminId: string) {
+    const invite = await this.prisma.companyInvite.findUnique({
+      where: { id: inviteId },
+      include: { company: true },
+    });
+
+    if (!invite) throw new NotFoundException('Convite não encontrado');
+
+    if (invite.status !== 'APPROVED') {
+      throw new BadRequestException('Só é possível ativar usuários de convites já aprovados');
+    }
+
+    const company = invite.company;
+    const adminUser = await this.prisma.user.findUnique({ where: { id: adminId } });
+    if (!adminUser) throw new ForbiddenException('Você não tem permissão para ativar este usuário');
+
+    const isPrimaryAdmin = company.adminId === adminUser.id;
+    const isCompanyAdminMember = adminUser.companyId === company.id && adminUser.role === 'ADMIN';
+
+    if (!isPrimaryAdmin && !isCompanyAdminMember) {
+      throw new ForbiddenException('Você não tem permissão para ativar este usuário');
+    }
+
+    // Find user by email
+    const user = await this.prisma.user.findUnique({ where: { email: invite.userEmail } });
+    if (!user) throw new NotFoundException('Usuário não encontrado para o email do convite');
+
+    // Update isActive to true
+    await this.prisma.user.update({ where: { id: user.id }, data: { isActive: true } });
+
+    return { message: 'Usuário ativado com sucesso' };
+  }
+
   async getCompanyByAdmin(adminId: string) {
     // Allow fetching by primary admin OR by a company member (companyId on user)
     const adminUser = await this.prisma.user.findUnique({ where: { id: adminId } });
@@ -182,6 +279,15 @@ export class CompaniesService {
             createdAt: true,
           },
         },
+        invites: {
+          where: { status: 'APPROVED' },
+          orderBy: { updatedAt: 'desc' },
+          include: {
+            invitedBy: {
+              select: { id: true, email: true, name: true }
+            }
+          }
+        }
       },
     });
 

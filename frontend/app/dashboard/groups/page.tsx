@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label";
 import { AuthImage } from "@/components/auth-image";
 import { AuthVideo } from "@/components/auth-video";
 import { api } from "@/lib/api-server";
+import { useDialog } from "@/components/DialogProvider";
 type Group = {
   id: string;
   name: string;
@@ -66,6 +67,7 @@ export default function GroupsPage() {
   const [canDeleteGroups, setCanDeleteGroups] = useState<Record<string, boolean>>({});
   const [canInvite, setCanInvite] = useState(false);
   const [currentUserMember, setCurrentUserMember] = useState<Member | null>(null);
+  const { showDialog, showConfirm } = useDialog();
 
   // Modals
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -127,14 +129,15 @@ export default function GroupsPage() {
   }
 
   async function deleteGroup(groupId: string) {
-    if (!confirm("Tem certeza que deseja excluir este grupo?")) return;
+    const confirmed = await showConfirm({ title: "Confirmar", description: "Tem certeza que deseja excluir este grupo?", confirmText: "Excluir" });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/groups/${groupId}`);
       if (selectedGroup?.id === groupId) setSelectedGroup(null);
       loadGroups();
     } catch {
-      alert("Erro ao excluir grupo");
+      await showDialog({ title: 'Erro', description: 'Erro ao excluir grupo' });
     }
   }
 
@@ -152,7 +155,7 @@ export default function GroupsPage() {
       setNewGroupDescription("");
       loadGroups();
     } catch {
-      alert("Erro ao criar grupo");
+      await showDialog({ title: 'Erro', description: 'Erro ao criar grupo' });
     }
   }
   async function loadGroupData(groupId: string, folderId?: string) {
@@ -208,17 +211,18 @@ export default function GroupsPage() {
       setInviteEmail("");
       loadGroupData(selectedGroup.id);
     } catch (err: any) {
-      alert(err.response?.data?.message || "Erro ao convidar membro");
+      await showDialog({ title: 'Erro', description: err.response?.data?.message || "Erro ao convidar membro" });
     }
   }
   async function removeMember(memberId: string) {
-    if (!selectedGroup || !confirm("Remover membro?")) return;
+    const confirmed = await showConfirm({ title: 'Confirmar', description: 'Remover membro?', confirmText: 'Remover' });
+    if (!selectedGroup || !confirmed) return;
 
     try {
       await api.delete(`/groups/${selectedGroup.id}/members/${memberId}`);
       loadGroupData(selectedGroup.id);
     } catch {
-      alert("Erro ao remover membro");
+      await showDialog({ title: 'Erro', description: 'Erro ao remover membro' });
     }
   }
   async function handleGroupUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -233,7 +237,7 @@ export default function GroupsPage() {
       await api.post("/files/upload", formData);
       loadGroupData(selectedGroup.id, currentGroupFolder || undefined);
     } catch {
-      alert("Erro no upload");
+      await showDialog({ title: 'Erro', description: 'Erro no upload' });
     }
 
     if (groupFileInputRef.current) {
@@ -254,7 +258,7 @@ export default function GroupsPage() {
       setNewGroupFolderName("");
       loadGroupData(selectedGroup.id, currentGroupFolder || undefined);
     } catch {
-      alert("Erro ao criar pasta");
+      await showDialog({ title: 'Erro', description: 'Erro ao criar pasta' });
     }
   }
 

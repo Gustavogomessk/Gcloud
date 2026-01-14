@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api-server";
+import { useDialog } from "@/components/DialogProvider";
 type FileItem = {
   id: string;
   fileName: string;
@@ -30,6 +31,7 @@ export default function GalleryPage() {
   const [selectedItem, setSelectedItem] = useState<FileItem | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [previewSrc, setPreviewSrc] = useState<string>("");
+  const { showDialog, showConfirm } = useDialog();
 
   useEffect(() => {
     loadGallery();
@@ -104,7 +106,8 @@ async function downloadFile(file: FileItem) {
 }
 
 async function deleteFile(id: string) {
-  if (!confirm("Tem certeza que deseja excluir este arquivo?")) return;
+  const confirmed = await showConfirm({ title: "Confirmar", description: "Tem certeza que deseja excluir este arquivo?", confirmText: "Excluir" });
+  if (!confirmed) return;
 
   const token = localStorage.getItem("token");
 
@@ -119,8 +122,9 @@ async function deleteFile(id: string) {
       setShowPreview(false);
       setSelectedItem(null);
     }
-  } catch (err) {
+  } catch (err: any) {
     console.error("Delete failed", err);
+    await showDialog({ title: 'Erro', description: err?.message || 'Erro ao excluir arquivo' });
   }
 }
 

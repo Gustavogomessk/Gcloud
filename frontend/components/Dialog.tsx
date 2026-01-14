@@ -1,4 +1,7 @@
+"use client";
+
 import { useState } from "react";
+import { useDialog } from "@/components/DialogProvider";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,12 +16,21 @@ import {
 export function DeleteUserButton({ user, deleteUser }: any) {
   const [open, setOpen] = useState(false);
 
-  const handleDelete = () => {
+  const { showDialog, showConfirm } = useDialog();
+
+  const handleDelete = async () => {
     if (user.role === "ADMIN") {
-      alert("Não é possível apagar o Admin global!");
+      await showDialog({ title: "Erro", description: "Não é possível apagar o Admin global!" });
       setOpen(false);
       return;
     }
+
+    const confirm = await showConfirm({ title: "Confirmação", description: `Tem certeza que deseja excluir o usuário ${user.name || user.email}?`, confirmText: "Confirmar" });
+    if (!confirm) {
+      setOpen(false);
+      return;
+    }
+
     deleteUser(user.id);
     setOpen(false);
   };

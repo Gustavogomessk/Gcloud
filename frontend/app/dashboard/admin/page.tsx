@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { cn, parseLocalJSON } from "@/lib/utils";
 import { api } from "@/lib/api-server";
 import { CreateEnterpriseAdmin } from "@/components/CreateEnterpriseAdmin";
+import { useDialog } from "@/components/DialogProvider";
 
 // --- Tipagens ---
 type UserStats = {
@@ -67,12 +68,14 @@ export default function AdminPage() {
   const [backups, setBackups] = useState<BackupLog[]>([]);
   const [invites, setInvites] = useState<CompanyInvite[]>([]);
   const [companyUsers, setCompanyUsers] = useState<any[]>([]);
+  const [acceptedInvites, setAcceptedInvites] = useState<any[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [selectedCompanyUsers, setSelectedCompanyUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
   const currentUser = typeof window !== "undefined" ? parseLocalJSON<any>("user", {} as any) : ({} as any);
+  const { showDialog, showConfirm } = useDialog();
 
   useEffect(() => {
     loadAdminData();
@@ -86,12 +89,14 @@ export default function AdminPage() {
       if (currentUser?.role === "ADMIN" && currentUser?.accountType === "ENTERPRISE") {
         const invitesRes = await api.get("/companies/company-invites/pending");
         setInvites(Array.isArray(invitesRes.data) ? invitesRes.data : []);
-        // Also load company users for enterprise admin
+        // Also load company users and approved invites for enterprise admin
         try {
           const companyRes = await api.get('/companies/my-company');
           setCompanyUsers(companyRes?.data?.users || []);
+          setAcceptedInvites(companyRes?.data?.invites || []);
         } catch (e) {
           setCompanyUsers([]);
+          setAcceptedInvites([]);
         }
 
         setStats(null);
@@ -133,9 +138,7 @@ export default function AdminPage() {
       await api.patch(`/companies/invites/${inviteId}/${action}`);
       loadAdminData();
     } catch (err: any) {
-      alert(
-        err?.response?.data?.message || "Erro ao processar convite"
-      );
+      await showDialog({ title: "Erro", description: err?.response?.data?.message || "Erro ao processar convite" });
     }
   }
 
@@ -148,22 +151,20 @@ export default function AdminPage() {
         accountType: "ENTERPRISE",
         companyAdminEmail: email, // se quiser criar direto como admin
       });
-      alert("Admin empresarial criado!");
+      await showDialog({ title: "Sucesso", description: "Admin empresarial criado!" });
       loadAdminData(); // atualiza tabela e convites
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Erro ao criar admin");
+      await showDialog({ title: "Erro", description: err?.response?.data?.message || "Erro ao criar admin" });
     }
   }
 
   async function triggerBackup(type: string) {
     try {
       const res = await api.patch("/admin/backups/trigger", { type });
-      alert(res?.data?.message || `Backup ${type} iniciado`);
+      await showDialog({ title: "Sucesso", description: res?.data?.message || `Backup ${type} iniciado` });
       loadAdminData();
     } catch (err: any) {
-      alert(
-        err?.response?.data?.message || "Erro ao executar backup"
-      );
+      await showDialog({ title: "Erro", description: err?.response?.data?.message || "Erro ao executar backup" });
     }
   }
 
@@ -174,9 +175,7 @@ export default function AdminPage() {
 
       loadAdminData();
     } catch (err: any) {
-      alert(
-        err?.response?.data?.message || "Erro ao processar convite"
-      );
+      await showDialog({ title: "Erro", description: err?.response?.data?.message || "Erro ao processar convite" });
     }
   }
   async function deleteUser(id: string) {
@@ -184,7 +183,7 @@ export default function AdminPage() {
       await api.delete(`/admin/users/${id}`);
       loadAdminData();
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Erro ao excluir usuário");
+      await showDialog({ title: "Erro", description: err?.response?.data?.message || "Erro ao excluir usuário" });
       console.log(err.response?.data?.message);
     }
   }
@@ -294,6 +293,65 @@ export default function AdminPage() {
               </div>
             ) : (
               <p className="text-center text-muted-foreground">Nenhum usuário vinculado.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Accepted invites (approved but presented separately) */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <CheckCircle2Icon className="w-5 h-5 text-primary" />
+              <CardTitle>Convites Aceitos</CardTitle>
+            </div>
+            <CardDescription>Emails que tiveram convites aprovados</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {acceptedInvites.length > 0 ? (
+              <div className="space-y-2">
+                {acceptedInvites.map(i => (
+                  <div key={i.id} className="flex items-center justify-between p-2 rounded border bg-card">
+                    <div>
+                      <div className="font-medium text-sm">{i.userEmail}</div>
+                      <div className="text-[10px] text-muted-foreground">{i.invitedBy?.name || i.invitedBy?.email || '-'}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="text-[10px] text-muted-foreground">{new Date(i.updatedAt || i.createdAt).toLocaleDateString()}</div>
+                      {i.user?.isActive === false ? (
+                        <Button size="sm" className="h-8 text-xs" onClick={async () => {
+                          const confirmed = await showConfirm({ title: "Confirmar", description: 'Deseja reativar a conta relacionada a este convite?', confirmText: 'Reativar' });
+                          if (!confirmed) return;
+                          try {
+                            await api.patch(`/companies/company-invites/${i.id}/enable`);
+                            await showDialog({ title: 'Sucesso', description: 'Usuário ativado' });
+                            loadAdminData();
+                          } catch (err:any) {
+                            await showDialog({ title: 'Erro', description: err?.response?.data?.message || 'Erro ao ativar usuário' });
+                          }
+                        }}>
+                          Reativar conta
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="destructive" className="h-8 text-xs" onClick={async () => {
+                          const confirmed = await showConfirm({ title: "Confirmar", description: 'Deseja desativar a conta relacionada a este convite?', confirmText: 'Desativar' });
+                          if (!confirmed) return;
+                          try {
+                            await api.patch(`/companies/company-invites/${i.id}/disable`);
+                            await showDialog({ title: 'Sucesso', description: 'Usuário desativado' });
+                            loadAdminData();
+                          } catch (err:any) {
+                            await showDialog({ title: 'Erro', description: err?.response?.data?.message || 'Erro ao desativar usuário' });
+                          }
+                        }}>
+                          Desativar conta
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-center text-muted-foreground">Nenhum convite aceito.</p>
             )}
           </CardContent>
         </Card>
@@ -549,7 +607,7 @@ export default function AdminPage() {
                                 setSelectedCompanyUsers(Array.isArray(res.data) ? res.data : []);
                               } catch (e) {
                                 setSelectedCompanyUsers([]);
-                                alert('Erro ao carregar emails da empresa');
+                                await showDialog({ title: 'Erro', description: 'Erro ao carregar emails da empresa' });
                               }
                             }}>
                               Ver emails

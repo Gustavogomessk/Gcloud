@@ -19,6 +19,7 @@ import { cn, parseLocalJSON } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api-server";
+import { useDialog } from "@/components/DialogProvider";
 type Chat = {
   id: string;
   name: string | null;
@@ -51,6 +52,7 @@ export default function ChatsPage() {
   const [users, setUsers] = useState<User[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const currentUser = typeof window !== "undefined" ? parseLocalJSON<User>("user", {} as User) : ({} as User);
+  const { showDialog, showConfirm } = useDialog();
 
   // Modals
   const [isNewChatModalOpen, setIsNewChatModalOpen] = useState(false);
@@ -160,7 +162,7 @@ export default function ChatsPage() {
       setSelectedChat(data);
     } catch (err) {
       console.error("Create chat failed", err);
-      alert("Erro ao criar conversa");
+      await showDialog({ title: 'Erro', description: 'Erro ao criar conversa' });
     }
   }
 
@@ -183,7 +185,7 @@ export default function ChatsPage() {
       setSelectedChat(data);
     } catch (err) {
       console.error("Create group failed", err);
-      alert("Erro ao criar grupo");
+      await showDialog({ title: 'Erro', description: 'Erro ao criar grupo' });
     }
   }
 
@@ -203,9 +205,7 @@ export default function ChatsPage() {
       loadChatMessages(selectedChat.id);
       loadChats();
     } catch (err: any) {
-      alert(
-        err?.response?.data?.message || "Erro ao adicionar membro"
-      );
+      await showDialog({ title: 'Erro', description: err?.response?.data?.message || "Erro ao adicionar membro" });
     }
   }
 
