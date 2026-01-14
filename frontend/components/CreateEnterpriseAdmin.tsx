@@ -8,32 +8,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 
-interface Company {
-  id: string;
-  name: string;
-}
-
-export function CreateEnterpriseAdmin() {
+export function CreateEnterpriseAdmin({ onSuccess }: { onSuccess?: () => void }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [companyId, setCompanyId] = useState("");
-  const [companies, setCompanies] = useState<Company[]>([]);
+  const [password, setPassword] = useState("");
+  const [companyName, setCompanyName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
-  // Carregar empresas para select
-  useEffect(() => {
-    api.get("/admin/companies")
-      .then(res => setCompanies(res.data))
-      .catch(err => console.log(err));
-  }, []);
+  const [contractActive, setContractActive] = useState(true);
 
   async function handleCreate() {
     setError("");
     setSuccess("");
-    if (!email || !name || !companyId) {
-      setError("Preencha todos os campos");
+    if (!email || !name || !companyName || !password) {
+      setError("Preencha todos os campos (incluindo a senha)");
       return;
     }
 
@@ -42,12 +31,17 @@ export function CreateEnterpriseAdmin() {
       const { data } = await api.post("/admin/create-enterprise-admin", {
         email,
         name,
-        companyId
+        password,
+        companyName,
+        contractActive,
       });
       setSuccess(`Admin empresarial ${data.name} criado com sucesso!`);
       setEmail("");
       setName("");
-      setCompanyId("");
+      setPassword("");
+      setCompanyName("");
+      setContractActive(true);
+      if (onSuccess) onSuccess();
     } catch (err: any) {
       setError(err.response?.data?.message || "Erro ao criar admin");
     } finally {
@@ -56,7 +50,7 @@ export function CreateEnterpriseAdmin() {
   }
 
   return (
-    <Card className="border-primary/10 shadow-lg max-w-md mx-auto mt-6">
+    <Card className="border-primary/10 shadow-lg w-full">
       <CardHeader>
         <CardTitle>Criar Admin Empresarial</CardTitle>
         <CardDescription>Crie um administrador para uma empresa existente.</CardDescription>
@@ -86,17 +80,30 @@ export function CreateEnterpriseAdmin() {
         </div>
 
         <div className="space-y-2">
+          <Label>Senha de Login</Label>
+          <Input
+            type="password"
+            placeholder="Senha para login do Admin"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+
+        <div className="space-y-2">
           <Label>Empresa</Label>
-          <Select onValueChange={setCompanyId} value={companyId}>
-            <SelectTrigger>
-              <SelectValue placeholder="Selecione a empresa" />
-            </SelectTrigger>
-            <SelectContent>
-              {companies.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Input
+            placeholder="Nome da empresa (ex: ACME Ltda)"
+            value={companyName}
+            onChange={(e) => setCompanyName(e.target.value)}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label>Contrato Ativo</Label>
+          <div className="flex items-center gap-3">
+            <input type="checkbox" checked={contractActive} onChange={(e) => setContractActive(e.target.checked)} />
+            <span className="text-sm text-muted-foreground">Ativar contrato deste admin empresarial</span>
+          </div>
         </div>
       </CardContent>
       <CardFooter>

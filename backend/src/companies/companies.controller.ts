@@ -47,11 +47,19 @@ export class CompaniesController {
   @Get("company-invites/pending")
   @UseGuards(JwtAuthGuard)
   async getPendingInvites(@Req() req: any) {
-    // Verifica se é admin de alguma empresa
+    // Verifica se é admin de alguma empresa (admin primário ou admin pertencente à empresa)
     const adminUser = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
     if (!adminUser) throw new ForbiddenException("Acesso negado");
 
-    const company = await this.prisma.company.findFirst({ where: { adminId: adminUser.id } });
+    const company = await this.prisma.company.findFirst({
+      where: {
+        OR: [
+          { adminId: adminUser.id },
+          { id: adminUser.companyId || undefined },
+        ],
+      },
+    });
+
     if (!company) return [];
 
     return this.prisma.companyInvite.findMany({
@@ -116,16 +124,52 @@ export class CompaniesController {
     return { message: "Convite rejeitado com sucesso" };
   }
 
+  // Convenience endpoints to match frontend route (/companies/invites/:id/approve and /reject)
+  @Patch("invites/:inviteId/approve")
+  async approveInvitePublic(@Param("inviteId") inviteId: string, @Req() req: any) {
+    return this.companiesService.approveInvite(inviteId, req.user.sub);
+  }
+
+  @Patch("invites/:inviteId/reject")
+  async rejectInvitePublic(@Param("inviteId") inviteId: string, @Req() req: any) {
+    return this.companiesService.rejectInvite(inviteId, req.user.sub);
+  }
+
 
   @Get("invites")
   async getInvites(@Req() req: any) {
     return this.companiesService.getCompanyInvites(req.user.sub);
   }
 
+  // Global admin: list all pending company invites
+  @Get("invites/all")
+  async getAllInvites(@Req() req: any) {
+    const user = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
+    if (!user || user.role !== 'ADMIN' || user.accountType === 'ENTERPRISE') {
+      throw new ForbiddenException('Acesso restrito a administradores globais');
+    }
+
+    return this.prisma.companyInvite.findMany({
+      where: { status: 'PENDING' },
+      orderBy: { createdAt: 'desc' },
+      include: { company: true },
+    });
+  }
 
   @Get("my-company")
   async getMyCompany(@Req() req: any) {
     return this.companiesService.getCompanyByAdmin(req.user.sub);
+  }
+
+  // Global admin: list users for a given company
+  @Get(":companyId/users")
+  async getCompanyUsers(@Param('companyId') companyId: string, @Req() req: any) {
+    const user = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
+    if (!user || user.role !== 'ADMIN' || user.accountType === 'ENTERPRISE') {
+      throw new ForbiddenException('Acesso restrito a administradores globais');
+    }
+
+    return this.companiesService.getCompanyUsers(companyId);
   }
 }
 

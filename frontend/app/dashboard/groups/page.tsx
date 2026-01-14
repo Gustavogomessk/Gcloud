@@ -19,7 +19,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { cn, parseLocalJSON } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Label } from "@/components/ui/label";
 import { AuthImage } from "@/components/auth-image";
@@ -79,10 +79,8 @@ export default function GroupsPage() {
   const groupFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
+    const stored = parseLocalJSON("user", {});
+    setUser(stored);
     loadGroups();
   }, []);
 

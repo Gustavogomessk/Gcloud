@@ -7,6 +7,7 @@ import { ChatsModule } from './chats/chats.module';
 import { CompaniesModule } from './companies/companies.module';
 import { ConfigModule } from "@nestjs/config";
 import { PrismaModule } from './prisma/prisma.module';
+import { BackupsModule } from './backups/backups.module';
 
 @Module({
   imports: [
@@ -19,7 +20,8 @@ import { PrismaModule } from './prisma/prisma.module';
     UsersModule, 
     GroupsModule,
     ChatsModule,
-    CompaniesModule
+    CompaniesModule,
+    BackupsModule,
   ],
 })
 export class AppModule {}

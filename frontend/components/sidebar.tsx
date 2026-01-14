@@ -12,10 +12,10 @@ import {
   TrophyIcon,
   MessageCircleIcon
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, parseLocalJSON } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { useEffect, useState } from "react";
-
+import { api } from "@/lib/api-server";
 const menuItems = [
   { name: "Meus Arquivos", href: "/dashboard", icon: FolderIcon },
   { name: "Galeria", href: "/dashboard/gallery", icon: ImageIcon },
@@ -32,14 +32,34 @@ const adminItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  const [user, setUser] = useState<{ name?: string; email?: string; role?: string }>({});
+  const [user, setUser] = useState<{ name?: string; email?: string; role?: string; accountType?: string }>({});
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
+    const stored = parseLocalJSON("user", {} as any);
+    if (stored && Object.keys(stored).length > 0) {
+      setUser(stored);
+    } else {
+      // Fallback: try to decode token payload to recover user info
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      if (token) {
+        try {
+          const payload = JSON.parse(atob(token.split(".")[1]));
+          const fallbackUser = {
+            email: payload.email,
+            name: payload.name || payload.email || payload.sub,
+            role: payload.role,
+            accountType: payload.accountType || payload.account_type || undefined,
+          };
+          setUser(fallbackUser);
+          // Persist for later reads
+          localStorage.setItem("user", JSON.stringify(fallbackUser));
+        } catch (e) {
+          console.warn("Failed to decode token payload", e);
+        }
+      }
     }
+
     setMounted(true);
   }, []);
 
@@ -97,21 +117,28 @@ export function Sidebar() {
             <p className="px-2 text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-2">
               Administração
             </p>
-            {adminItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200",
-                  pathname === item.href
-                    ? "bg-secondary text-primary"
-                    : "text-muted-foreground hover:bg-secondary hover:text-primary"
-                )}
-              >
-                <item.icon className="w-5 h-5" />
-                {item.name}
-              </Link>
-            ))}
+                {(() => {
+              // Enterprise admins should only see Invites; global admins see full admin menu
+              const itemsToShow = (user.role === "ADMIN" && user.accountType === "ENTERPRISE")
+                ? adminItems.filter(i => i.name === "Invites")
+                : adminItems;
+
+              return itemsToShow.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200",
+                    pathname === item.href
+                      ? "bg-secondary text-primary"
+                      : "text-muted-foreground hover:bg-secondary hover:text-primary"
+                  )}
+                >
+                  <item.icon className="w-5 h-5" />
+                  {item.name}
+                </Link>
+              ));
+            })()}
           </div>
         )}
       </nav>

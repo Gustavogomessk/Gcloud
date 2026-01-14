@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { 
-  FileIcon, 
-  FolderIcon, 
-  UploadIcon, 
-  PlusIcon, 
+import {
+  FileIcon,
+  FolderIcon,
+  UploadIcon,
+  PlusIcon,
   Trash2Icon,
   DownloadIcon,
   SearchIcon,
@@ -49,19 +49,19 @@ type Activity = {
 export default function DashboardPage() {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [folders, setFolders] = useState<FolderItem[]>([]);
-  const [currentFolder, setCurrentFolder] = useState<{id: string, name: string} | null>(null);
-  const [path, setPath] = useState<{id: string, name: string}[]>([]);
+  const [currentFolder, setCurrentFolder] = useState<{ id: string, name: string } | null>(null);
+  const [path, setPath] = useState<{ id: string, name: string }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedItem, setSelectedItem] = useState<FileItem | null>(null);
   const [itemActivities, setItemActivities] = useState<Activity[]>([]);
   const [showDetails, setShowDetails] = useState(false);
-  
   // Modals
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
-
+  const [user, setUser] = useState<any>(null); // estado do usuário
+  const [mounted, setMounted] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -80,10 +80,10 @@ export default function DashboardPage() {
 
     setIsLoading(true);
     try {
-      const url = currentFolder 
+      const url = currentFolder
         ? `http://localhost:3001/files?folderId=${currentFolder.id}`
         : "http://localhost:3001/files";
-        
+
       const res = await fetch(url, {
         headers: { Authorization: "Bearer " + token },
       });
@@ -143,10 +143,10 @@ export default function DashboardPage() {
     const token = localStorage.getItem("token");
     try {
       await fetch("http://localhost:3001/files/folders", {
-      method: "POST",
-      headers: {
+        method: "POST",
+        headers: {
           "Content-Type": "application/json",
-          Authorization: "Bearer " + token 
+          Authorization: "Bearer " + token
         },
         body: JSON.stringify({ name: newFolderName, parentId: currentFolder?.id || null }),
       });
@@ -211,7 +211,7 @@ export default function DashboardPage() {
     a.remove();
   }
 
-  const navigateToFolder = (folder: {id: string, name: string} | null) => {
+  const navigateToFolder = (folder: { id: string, name: string } | null) => {
     if (folder === null) {
       setCurrentFolder(null);
       setPath([]);
@@ -239,7 +239,9 @@ export default function DashboardPage() {
   const filteredFiles = files.filter(f => f.originalName.toLowerCase().includes(search.toLowerCase()));
   const filteredFolders = folders.filter(f => f.name.toLowerCase().includes(search.toLowerCase()));
 
-  const user = typeof window !== "undefined" ? JSON.parse(localStorage.getItem("user") || "{}") : {};
+
+
+
 
   // Componente de preview de imagem otimizado
   function PreviewImage({ fileId, alt }: { fileId: string; alt: string }) {
@@ -291,9 +293,9 @@ export default function DashboardPage() {
     }
 
     return (
-      <img 
-        src={src} 
-        alt={alt} 
+      <img
+        src={src}
+        alt={alt}
         className="w-full h-full object-contain p-4 rounded-2xl"
       />
     );
@@ -341,9 +343,9 @@ export default function DashboardPage() {
     }
 
     return (
-      <video 
-        src={src} 
-        controls 
+      <video
+        src={src}
+        controls
         className="w-full h-full object-contain p-4 rounded-2xl"
       />
     );
@@ -360,7 +362,7 @@ export default function DashboardPage() {
               {path.map((p, i) => (
                 <div key={p.id} className="flex items-center gap-2">
                   <ChevronRightIcon className="w-4 h-4 text-primary/30" />
-                  <span 
+                  <span
                     className="cursor-pointer hover:text-primary transition-colors font-bold uppercase tracking-wider max-w-[120px] truncate"
                     onClick={() => navigateToFolder(p)}
                   >
@@ -369,13 +371,13 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
-      </div>
+          </div>
 
           <div className="flex flex-wrap gap-3 w-full lg:w-auto">
             <div className="relative flex-1 lg:flex-none">
               <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input 
-                placeholder="Buscar em GCloud..." 
+              <Input
+                placeholder="Buscar em GCloud..."
                 className="w-full lg:w-80 pl-11 h-12 border-primary/10 focus:border-primary/40 bg-card rounded-2xl transition-all shadow-sm"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -387,11 +389,11 @@ export default function DashboardPage() {
             <Button className="h-12 px-6 bg-primary hover:bg-primary/90 text-primary-foreground rounded-2xl font-bold shadow-xl shadow-primary/20" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
               <UploadIcon className="w-5 h-5 mr-2" /> {uploading ? "Enviando..." : "Upload"}
             </Button>
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              className="hidden" 
-              onChange={handleUpload} 
+            <input
+              type="file"
+              ref={fileInputRef}
+              className="hidden"
+              onChange={handleUpload}
             />
           </div>
         </div>
@@ -404,20 +406,20 @@ export default function DashboardPage() {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {filteredFolders.map((folder) => (
-              <div 
-                key={folder.id} 
+              <div
+                key={folder.id}
                 className="group cursor-pointer relative"
               >
                 <Card className="border-none bg-secondary/40 hover:bg-secondary/70 transition-all shadow-none group-hover:shadow-xl group-hover:scale-[1.02] rounded-3xl duration-300">
                   <CardContent className="p-6 flex flex-col items-center gap-4">
-                    <div 
+                    <div
                       className="w-20 h-20 bg-primary/10 rounded-3xl flex items-center justify-center transition-all group-hover:bg-primary/20 group-hover:rotate-6"
                       onClick={() => navigateToFolder(folder)}
                     >
                       <FolderIcon className="w-12 h-12 text-primary fill-primary/20" />
                     </div>
                     <div className="flex items-center gap-2 w-full">
-                      <span 
+                      <span
                         className="text-sm font-bold truncate flex-1 text-center group-hover:text-primary transition-colors"
                         onClick={() => navigateToFolder(folder)}
                       >
@@ -439,8 +441,8 @@ export default function DashboardPage() {
             ))}
 
             {filteredFiles.map((file) => (
-              <div 
-                key={file.id} 
+              <div
+                key={file.id}
                 className={cn(
                   "group cursor-pointer transition-all duration-300",
                   selectedItem?.id === file.id ? "scale-95" : "hover:scale-[1.02]"
@@ -457,9 +459,9 @@ export default function DashboardPage() {
                   <CardContent className="p-4 flex flex-col items-center gap-4">
                     <div className="w-full aspect-square rounded-2xl bg-muted flex items-center justify-center relative overflow-hidden border border-primary/5">
                       {file.mimeType?.startsWith("image/") ? (
-                        <AuthImage 
-                          fileId={file.id} 
-                          alt="" 
+                        <AuthImage
+                          fileId={file.id}
+                          alt=""
                           className="w-full h-full object-cover transition-transform group-hover:scale-110"
                         />
                       ) : (
@@ -469,7 +471,7 @@ export default function DashboardPage() {
                         </div>
                       )}
                     </div>
-                    
+
                     <div className="flex flex-col items-center w-full overflow-hidden">
                       <span className="text-sm font-bold truncate w-full text-center group-hover:text-primary transition-colors" title={file.originalName}>
                         {file.originalName}
@@ -582,8 +584,8 @@ export default function DashboardPage() {
       </aside>
 
       {/* Modal Nova Pasta */}
-      <Modal 
-        isOpen={isFolderModalOpen} 
+      <Modal
+        isOpen={isFolderModalOpen}
         onClose={() => setIsFolderModalOpen(false)}
         title="Nova Pasta"
         description="Crie uma nova pasta para organizar seus arquivos no GCloud."
@@ -591,7 +593,7 @@ export default function DashboardPage() {
         <div className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="folderName" className="text-xs font-black uppercase tracking-widest text-primary">Nome da Pasta</Label>
-            <Input 
+            <Input
               id="folderName"
               placeholder="Ex: Fotos de Viagem"
               className="h-12 rounded-xl border-primary/10"

@@ -15,7 +15,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { cn, parseLocalJSON } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api-server";
@@ -50,7 +50,7 @@ export default function ChatsPage() {
   const [search, setSearch] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const currentUser = typeof window !== "undefined" ? JSON.parse(localStorage.getItem("user") || "{}") : {};
+  const currentUser = typeof window !== "undefined" ? parseLocalJSON<User>("user", {} as User) : ({} as User);
 
   // Modals
   const [isNewChatModalOpen, setIsNewChatModalOpen] = useState(false);

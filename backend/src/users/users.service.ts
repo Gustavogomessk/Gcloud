@@ -69,20 +69,62 @@ export class UsersService {
 
   // Admin Methods
   async findAll() {
-    return this.prisma.user.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        isActive: true,
-        role: true,
-        createdAt: true,
-        _count: {
-          select: { files: true },
+    // Try selecting with the new column; if the DB schema hasn't been migrated yet,
+    // gracefully fallback to a compatible select to avoid crashing the server.
+    try {
+      return await this.prisma.user.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          isActive: true,
+          role: true,
+          accountType: true,
+          contractActive: true,
+          companyId: true,
+          company: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          createdAt: true,
+          _count: {
+            select: { files: true },
+          },
         },
-      },
-    });
+      });
+    } catch (err: any) {
+      // Prisma P2022 = column does not exist. Fallback to a safe select without contractActive
+      if (err?.code === 'P2022') {
+        // eslint-disable-next-line no-console
+        console.warn("Prisma schema mismatch detected (missing User.contractActive). Returning users without contractActive. Run 'npx prisma migrate dev --name add-contract-active' and 'npx prisma generate'.");
+        return this.prisma.user.findMany({
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            isActive: true,
+            role: true,
+            accountType: true,
+            companyId: true,
+            company: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            createdAt: true,
+            _count: {
+              select: { files: true },
+            },
+          },
+        });
+      }
+      throw err;
+    }
   }
 
   async toggleUserStatus(id: string) {

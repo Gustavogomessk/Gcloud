@@ -30,3 +30,10 @@ O administrador global tem acesso a:
 - Criação de empresas
 - Criação de grupos corporativos
 
+
+## Backup via painel administrativo
+
+- O backup DB usa o utilitário `pg_dump` (deve estar disponível no servidor onde a API roda).
+- Configure um diretório de destino com a variável de ambiente `BACKUP_DIR` (padrão: `<repo_root>/backups`).
+- O botão do painel dispara um dump do banco e copia a cópia dos arquivos (pasta `uploads`) para um diretório com timestamp e registra o log em `BackupLog`.
+

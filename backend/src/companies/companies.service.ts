@@ -44,9 +44,17 @@ export class CompaniesService {
     return company;
   }
 
-  async getCompanyInvites(adminId: string) {
-    const company = await this.prisma.company.findUnique({
-      where: { adminId },
+  async getCompanyInvites(userId: string) {
+    const adminUser = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!adminUser) throw new NotFoundException("Usuário não encontrado");
+
+    const company = await this.prisma.company.findFirst({
+      where: {
+        OR: [
+          { adminId: adminUser.id },
+          { id: adminUser.companyId || undefined },
+        ],
+      },
       include: {
         invites: {
           where: { status: "PENDING" },
@@ -56,7 +64,7 @@ export class CompaniesService {
     });
 
     if (!company) {
-      throw new NotFoundException("Empresa não encontrada");
+      return [];
     }
 
     return company.invites;
@@ -72,7 +80,16 @@ export class CompaniesService {
       throw new NotFoundException("Convite não encontrado");
     }
 
-    if (invite.company.adminId !== adminId) {
+    const company = invite.company;
+
+    // Permitir aprovação se for o admin primário ou um admin pertencente à empresa (SUBADMIN)
+    const adminUser = await this.prisma.user.findUnique({ where: { id: adminId } });
+    if (!adminUser) throw new ForbiddenException("Você não tem permissão para aprovar este convite");
+
+    const isPrimaryAdmin = company.adminId === adminUser.id;
+    const isCompanyAdminMember = adminUser.companyId === company.id && adminUser.role === "ADMIN";
+
+    if (!isPrimaryAdmin && !isCompanyAdminMember) {
       throw new ForbiddenException("Você não tem permissão para aprovar este convite");
     }
 
@@ -80,10 +97,8 @@ export class CompaniesService {
       throw new BadRequestException("Este convite já foi processado");
     }
 
-    // Buscar ou criar usuário pelo email
-    let user = await this.prisma.user.findUnique({
-      where: { email: invite.userEmail },
-    });
+    // Buscar usuário pelo email
+    const user = await this.prisma.user.findUnique({ where: { email: invite.userEmail } });
 
     if (!user) {
       throw new NotFoundException("Usuário não encontrado. O usuário precisa se registrar primeiro.");
@@ -120,7 +135,14 @@ export class CompaniesService {
       throw new NotFoundException("Convite não encontrado");
     }
 
-    if (invite.company.adminId !== adminId) {
+    const company = invite.company;
+    const adminUser = await this.prisma.user.findUnique({ where: { id: adminId } });
+    if (!adminUser) throw new ForbiddenException("Você não tem permissão para rejeitar este convite");
+
+    const isPrimaryAdmin = company.adminId === adminUser.id;
+    const isCompanyAdminMember = adminUser.companyId === company.id && adminUser.role === "ADMIN";
+
+    if (!isPrimaryAdmin && !isCompanyAdminMember) {
       throw new ForbiddenException("Você não tem permissão para rejeitar este convite");
     }
 
@@ -140,8 +162,17 @@ export class CompaniesService {
   }
 
   async getCompanyByAdmin(adminId: string) {
-    return this.prisma.company.findUnique({
-      where: { adminId },
+    // Allow fetching by primary admin OR by a company member (companyId on user)
+    const adminUser = await this.prisma.user.findUnique({ where: { id: adminId } });
+    if (!adminUser) throw new NotFoundException("Usuário não encontrado");
+
+    const company = await this.prisma.company.findFirst({
+      where: {
+        OR: [
+          { adminId: adminUser.id },
+          { id: adminUser.companyId || undefined },
+        ],
+      },
       include: {
         users: {
           select: {
@@ -152,6 +183,16 @@ export class CompaniesService {
           },
         },
       },
+    });
+
+    return company;
+  }
+
+  async getCompanyUsers(companyId: string) {
+    return this.prisma.user.findMany({
+      where: { companyId },
+      select: { id: true, email: true, name: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
     });
   }
 }

@@ -20,6 +20,7 @@ model User {
   companyId       String?     // Obrigatório para ENTERPRISE Admin
   company         Company?    @relation(fields: [companyId], references: [id])
   companyAdminEmail String?   // Email do admin para solicitação de acesso empresarial
+  contractActive   Boolean     @default(true)
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
