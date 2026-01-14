@@ -14,6 +14,7 @@ import {
   MailIcon,
   ClockIcon
 } from "lucide-react";
+import { DeleteUserButton } from "@/components/Dialog";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +54,9 @@ type CompanyInvite = {
 };
 
 export default function AdminPage() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
   const [stats, setStats] = useState<UserStats | null>(null);
   const [users, setUsers] = useState<User[]>([]);
@@ -66,29 +70,31 @@ export default function AdminPage() {
   }, []);
 
   async function loadAdminData() {
-  setLoading(true);
+    setLoading(true);
 
-  try {
-    const [statsRes, usersRes, backupsRes, invitesRes] = await Promise.all([
-      api.get("/admin/stats"),
-      api.get("/admin/users"),
-      api.get("/admin/backups"),
-      api.get("/companies/invites"),
-    ]);
+    try {
+      const [statsRes, usersRes, backupsRes,] = await Promise.all([
+        api.get("/admin/stats"),
+        api.get("/admin/users"),
+        api.get("/admin/backups"),
+        //api.get("/companies/invites"),
+      ]);
 
-    setStats(statsRes.data);
-    setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
-    setBackups(Array.isArray(backupsRes.data) ? backupsRes.data : []);
-    setInvites(Array.isArray(invitesRes.data) ? invitesRes.data : []);
-  } catch (err) {
-    console.error("Erro ao carregar dados administrativos:", err);
-    setUsers([]);
-    setBackups([]);
-    setInvites([]);
-  } finally {
-    setLoading(false);
+      setStats(statsRes.data);
+
+      setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
+      setBackups(Array.isArray(backupsRes.data) ? backupsRes.data : []);
+      //setInvites(Array.isArray(invitesRes.data) ? invitesRes.data : []);
+    } catch (err) {
+      console.error("Erro ao carregar dados administrativos:", err);
+      setUsers([]);
+
+      setBackups([]);
+      setInvites([]);
+    } finally {
+      setLoading(false);
+    }
   }
-}
 
 
   // --- Ações ---
@@ -107,9 +113,24 @@ export default function AdminPage() {
     }
   }
 
+  async function handleCreateEnterpriseAdmin() {
+    try {
+      await api.post("/auth/register", {
+        name,
+        email,
+        password,
+        accountType: "ENTERPRISE",
+        companyAdminEmail: email, // se quiser criar direto como admin
+      });
+      alert("Admin empresarial criado!");
+      loadAdminData(); // atualiza tabela e convites
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Erro ao criar admin");
+    }
+  }
 
   async function triggerBackup(type: string) {
-     try {
+    try {
       await api.patch("/admin/backups/trigger", { type });
       loadAdminData();
     } catch (err: any) {
@@ -120,8 +141,10 @@ export default function AdminPage() {
   }
 
   async function toggleUser(id: string) {
-      try {
+    try {
       await api.patch(`/admin/users/${id}/status`);
+
+
       loadAdminData();
     } catch (err: any) {
       alert(
@@ -129,7 +152,16 @@ export default function AdminPage() {
       );
     }
   }
-  
+  async function deleteUser(id: string) {
+    try {
+      await api.delete(`/admin/users/${id}`);
+      loadAdminData();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Erro ao excluir usuário");
+      console.log(err.response?.data?.message);
+    }
+  }
+
 
   const formatSize = (bytes: number) => {
     const mb = bytes / (1024 * 1024);
@@ -284,6 +316,7 @@ export default function AdminPage() {
                         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => toggleUser(user.id)}>
                           {user.isActive ? <UserXIcon className="h-3.5 w-3.5 text-red-500" /> : <UserCheckIcon className="h-3.5 w-3.5 text-green-500" />}
                         </Button>
+                        <DeleteUserButton user={user} deleteUser={deleteUser} />
                       </td>
                     </tr>
                   ))}
@@ -338,6 +371,20 @@ export default function AdminPage() {
                 <p className="text-center py-10 text-muted-foreground text-sm">Nenhum log de backup encontrado.</p>
               )}
             </div>
+          </CardContent>
+        </Card>
+      </div>
+      <div>
+        <Card className="border-primary/20 bg-primary/5">
+          <CardHeader>
+            <CardTitle>Criar Admin Empresarial</CardTitle>
+            <CardDescription>Cadastre administradores de empresas.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Input placeholder="Nome" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input placeholder="Senha" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Button onClick={handleCreateEnterpriseAdmin}>Criar Admin</Button>
           </CardContent>
         </Card>
       </div>

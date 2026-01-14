@@ -5,6 +5,7 @@ import * as bcrypt from "bcrypt";
 import { authenticator } from "otplib";
 import * as qrcode from "qrcode";
 import { UsersService } from "../users/users.service";
+import { hash } from "node_modules/bcryptjs/umd/types";
 
 @Injectable()
 export class AuthService {
@@ -12,23 +13,77 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private usersService: UsersService
-  ) {}
+  ) { }
 
-  async register(
-    email: string, 
-    password: string, 
-    name?: string, 
-    accountType: "PERSONAL" | "ENTERPRISE" = "PERSONAL",
-    companyAdminEmail?: string
-  ) {
-    return this.usersService.createUser(email, password, name, accountType, companyAdminEmail);
+  // auth.service.ts ou auth.controller.ts (dependendo de onde cria o usuário)
+  async registerUser(data: {
+    email: string;
+    password: string;
+    name?: string;
+    accountType: "PERSONAL" | "ENTERPRISE";
+    companyAdminEmail?: string;
+  }) {
+    // 1️⃣ Criar usuário
+    const hashedPassword = await bcrypt.hash(data.password, 10);
+    const newUser = await this.prisma.user.create({
+      data: {
+        email: data.email,
+        password: hashedPassword, // ✅ agora é string
+        name: data.name,
+        accountType: data.accountType,
+      },
+    });
+
+    // 2️⃣ Se for empresarial, criar convite
+    if (data.accountType === "ENTERPRISE" && data.companyAdminEmail) {
+      // 1️⃣ Encontrar o usuário administrador pelo email
+      const adminUser = await this.prisma.user.findUnique({
+        where: { email: data.companyAdminEmail },
+      });
+
+      if (!adminUser) {
+        throw new BadRequestException("Administrador da empresa não encontrado");
+      }
+
+      // 2️⃣ Buscar a empresa dele
+      const company = await this.prisma.company.findFirst({
+        where: { adminId: adminUser.id },
+      });
+
+      if (!company) {
+        throw new BadRequestException("Empresa do administrador não encontrada");
+      }
+
+      // 3️⃣ Criar convite
+      await this.prisma.companyInvite.create({
+        data: {
+          companyId: company.id,
+          userEmail: newUser.email,
+        },
+      });
+    }
+
+
+    return newUser;
+  }
+
+  generateToken(user: any) {
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      accountType: user.accountType, // <--- aqui
+    };
+    return {
+      access_token: this.jwtService.sign(payload),
+    };
   }
 
   async login(email: string, password: string, twoFACode?: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email: email! } // garante que não é null
     });
-
+    const user = existingUser;
     if (!user || !user.isActive) {
       throw new UnauthorizedException("Credenciais inválidas ou conta desativada");
     }

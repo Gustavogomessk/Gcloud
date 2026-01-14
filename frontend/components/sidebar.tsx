@@ -27,6 +27,7 @@ const menuItems = [
 
 const adminItems = [
   { name: "Admin Panel", href: "/dashboard/admin", icon: ShieldCheckIcon },
+   { name: "Invites", href: "/dashboard/invites", icon: UsersIcon },
 ];
 
 export function Sidebar() {

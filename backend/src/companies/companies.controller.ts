@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Param, Body, UseGuards, Req, ForbiddenException } from "@nestjs/common";
+import { Controller, Get, Post, Patch, Param, Body, UseGuards, Req, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CompaniesService } from "./companies.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -9,7 +9,7 @@ export class CompaniesController {
   constructor(
     private readonly companiesService: CompaniesService,
     private prisma: PrismaService
-  ) {}
+  ) { }
 
   @Post()
   async createCompany(@Req() req: any, @Body() body: { name: string; domain?: string }) {
@@ -19,21 +19,109 @@ export class CompaniesController {
     }
     return this.companiesService.createCompany(body.name, req.user.sub, body.domain);
   }
+  @Post("company-invite/request")
+  async requestInvite(@Body() body: { email: string; companyDomain: string }) {
+    // Buscar empresa pelo domínio
+    const company = await this.prisma.company.findFirst({
+      where: { domain: body.companyDomain }
+    });
+    if (!company) throw new NotFoundException("Empresa não encontrada");
+
+    // Verificar se já existe convite
+    const existing = await this.prisma.companyInvite.findFirst({
+      where: { companyId: company.id, userEmail: body.email }
+    });
+    if (existing) throw new ForbiddenException("Você já solicitou convite");
+
+    // Criar convite pendente
+    const invite = await this.prisma.companyInvite.create({
+      data: {
+        companyId: company.id,
+        userEmail: body.email,
+      }
+    });
+
+    return { message: "Convite solicitado com sucesso", invite };
+  }
+
+  @Get("company-invites/pending")
+  @UseGuards(JwtAuthGuard)
+  async getPendingInvites(@Req() req: any) {
+    // Verifica se é admin de alguma empresa
+    const adminUser = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
+    if (!adminUser) throw new ForbiddenException("Acesso negado");
+
+    const company = await this.prisma.company.findFirst({ where: { adminId: adminUser.id } });
+    if (!company) return [];
+
+    return this.prisma.companyInvite.findMany({
+      where: { companyId: company.id, status: "PENDING" },
+    });
+  }
+
+  @Patch("company-invites/:inviteId/approve")
+  @UseGuards(JwtAuthGuard)
+  async approveInvite(@Param("inviteId") inviteId: string, @Req() req: any) {
+    const adminUser = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
+    if (!adminUser) throw new ForbiddenException("Acesso negado");
+
+    const invite = await this.prisma.companyInvite.findUnique({ where: { id: inviteId } });
+    if (!invite) throw new NotFoundException("Convite não encontrado");
+
+    const company = await this.prisma.company.findUnique({ where: { id: invite.companyId } });
+    if (!company) throw new NotFoundException("Empresa não encontrada");
+
+    if (company.adminId !== adminUser.id) throw new ForbiddenException("Você não é o admin");
+
+
+    // Atualiza convite
+    await this.prisma.companyInvite.update({
+      where: { id: inviteId },
+      data: { status: "APPROVED", invitedById: adminUser.id },
+    });
+
+    // Atualiza usuário para entrar na empresa
+    const user = await this.prisma.user.findUnique({ where: { email: invite.userEmail } });
+    if (user) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { companyId: company.id },
+      });
+    }
+
+    return { message: "Convite aprovado com sucesso" };
+  }
+
+  @Patch("company-invites/:inviteId/reject")
+  @UseGuards(JwtAuthGuard)
+  async rejectInvite(@Param("inviteId") inviteId: string, @Req() req: any) {
+    const adminUser = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
+    if (!adminUser) throw new ForbiddenException("Acesso negado");
+
+    const invite = await this.prisma.companyInvite.findUnique({ where: { id: inviteId } });
+    if (!invite) throw new NotFoundException("Convite não encontrado");
+
+    const company = await this.prisma.company.findUnique({ where: { id: invite.companyId } });
+    if (!company) throw new NotFoundException("Empresa não encontrada");
+
+    if (company.adminId !== adminUser.id) throw new ForbiddenException("Você não é o admin");
+
+
+    // Atualiza convite
+    await this.prisma.companyInvite.update({
+      where: { id: inviteId },
+      data: { status: "REJECTED", invitedById: adminUser.id },
+    });
+
+    return { message: "Convite rejeitado com sucesso" };
+  }
+
 
   @Get("invites")
   async getInvites(@Req() req: any) {
     return this.companiesService.getCompanyInvites(req.user.sub);
   }
 
-  @Patch("invites/:id/approve")
-  async approveInvite(@Req() req: any, @Param("id") id: string) {
-    return this.companiesService.approveInvite(id, req.user.sub);
-  }
-
-  @Patch("invites/:id/reject")
-  async rejectInvite(@Req() req: any, @Param("id") id: string) {
-    return this.companiesService.rejectInvite(id, req.user.sub);
-  }
 
   @Get("my-company")
   async getMyCompany(@Req() req: any) {

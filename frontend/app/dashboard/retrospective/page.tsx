@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api-server";
 
 export default function RetrospectivePage() {
   const [year, setYear] = useState(new Date().getFullYear());
@@ -23,29 +24,25 @@ export default function RetrospectivePage() {
   });
   const [showWrapped, setShowWrapped] = useState(false);
 
-  useEffect(() => {
-    // Simulando carregamento de dados da retrospectiva
-    const loadStats = async () => {
-      const token = localStorage.getItem("token");
-      const res = await fetch("http://localhost:3001/files", {
-        headers: { Authorization: "Bearer " + token },
-      });
-      const data = await res.json();
-      const files = data.files || [];
-      
-      const photos = files.filter((f: any) => f.mimeType?.startsWith("image/"));
-      const totalSize = files.reduce((acc: number, f: any) => acc + f.size, 0);
+ useEffect(() => {
+  const loadStats = async () => {
+  
+    const { data } = await api.get("/files");
 
-      setStats({
-        totalFiles: files.length,
-        totalPhotos: photos.length,
-        mostActiveMonth: "Junho", // Mock
-        totalSpaceUsed: totalSize,
-        topPhotos: photos.slice(0, 5) // Mock das "melhores" fotos
-      });
-    };
-    loadStats();
-  }, [year]);
+    const files = data.files || [];
+    const photos = files.filter((f: any) => f.mimeType?.startsWith("image/"));
+    const totalSize = files.reduce((acc: number, f: any) => acc + f.size, 0);
+
+    setStats({
+      totalFiles: files.length,
+      totalPhotos: photos.length,
+      mostActiveMonth: "Junho",
+      totalSpaceUsed: totalSize,
+      topPhotos: photos.slice(0, 5),
+    });
+  };
+  loadStats();
+}, [year]);
 
   if (showWrapped) {
     return (
