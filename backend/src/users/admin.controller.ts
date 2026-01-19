@@ -41,41 +41,7 @@ export class AdminController {
     this.assertGlobalAdmin(req);
     return this.usersService.findAll();
   }
-  @Delete('users/:id')
-  async deleteUser(@Param('id') id: string, @Req() req: any) {
-    let user;
-    try {
-      user = await this.prisma.user.findUnique({ where: { id } });
-    } catch (err: any) {
-      if (err?.code === 'P2022') {
-        throw new BadRequestException("Database schema mismatch: missing column 'contractActive'. Run `npx prisma migrate dev --name add-contract-active` and `npx prisma generate`.");
-      }
-      throw err;
-    }
 
-    if (!user) throw new NotFoundException('Usuário não encontrado');
-
-    if (user.role === 'ADMIN') {
-      throw new ForbiddenException('Não é possível apagar o Admin global');
-    }
-
-    const admin = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
-    if (!admin || admin.role !== 'ADMIN') {
-      throw new ForbiddenException('Apenas administradores podem excluir usuários');
-    }
-
-    // Only global admins can delete users
-    if (admin.accountType === 'ENTERPRISE') {
-      throw new ForbiddenException('Apenas administradores globais podem excluir usuários');
-    }
-
-    try {
-      return await this.prisma.user.delete({ where: { id } });
-    } catch (error) {
-      console.error('Erro ao deletar usuário:', error);
-      throw new ForbiddenException('Não é possível apagar este usuário devido a dependências');
-    }
-  }
 
   @Post("create-enterprise-admin")
   async createEnterpriseAdmin(@Req() req: any, @Body() body: { email: string; name: string; password?: string; companyId?: string; companyName?: string; contractActive?: boolean }) {
@@ -208,5 +174,36 @@ export class AdminController {
   async triggerBackupPatch(@Body("type") type: string, @Req() req: any) {
     this.assertGlobalAdmin(req);
     return this.backupsService.triggerBackup(type);
+  }
+  @Delete('users/:id')
+  async deleteUser(@Param('id') id: string, @Req() req: any) {
+    let user;
+    try {
+      user = await this.prisma.user.findUnique({ where: { id } });
+    } catch (err: any) {
+      if (err?.code === 'P2022') {
+        throw new BadRequestException("Database schema mismatch: missing column 'contractActive'. Run `npx prisma migrate dev --name add-contract-active` and `npx prisma generate`.");
+      }
+      throw err;
+    }
+
+    if (!user) throw new NotFoundException('Usuário não encontrado');
+
+     if (user.role === 'ADMIN' && user.accountType == 'PERSONAL') {
+      throw new ForbiddenException('Não é possível apagar o Admin global!');
+    } 
+    const admin = await this.prisma.user.findUnique({ where: { id: req.user.sub } });
+    if (!admin || admin.role !== 'ADMIN') {
+      throw new ForbiddenException('Apenas administradores podem excluir usuários');
+    }
+
+    // Only global admins can delete users
+    if (admin.accountType === 'ENTERPRISE') {
+      throw new ForbiddenException('Apenas administradores globais podem excluir usuários');
+    }
+
+    try {
+      return await this.prisma.user.delete({ where: { id } });
+    } 
   }
 }

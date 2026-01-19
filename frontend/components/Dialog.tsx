@@ -19,7 +19,7 @@ export function DeleteUserButton({ user, deleteUser }: any) {
   const { showDialog, showConfirm } = useDialog();
 
   const handleDelete = async () => {
-    if (user.role === "ADMIN") {
+    if (user.role === "ADMIN" && user.accountType == 'PERSONAL') {
       await showDialog({ title: "Erro", description: "Não é possível apagar o Admin global!" });
       setOpen(false);
       return;
