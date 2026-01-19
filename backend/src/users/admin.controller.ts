@@ -204,6 +204,9 @@ export class AdminController {
 
     try {
       return await this.prisma.user.delete({ where: { id } });
-    } 
+    } catch (error) {
+      console.error('Erro ao deletar usuário:', error);
+      throw new ForbiddenException('Não é possível apagar este usuário devido a dependências');
+    } finally{}
   }
 }

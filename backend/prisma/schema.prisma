@@ -59,7 +59,7 @@ model Company {
   name    String
   domain  String?
   adminId String   // referência ao User admin
-  admin   User     @relation("CompanyAdmin", fields: [adminId], references: [id])
+  admin User @relation("CompanyAdmin", fields: [adminId], references: [id], onDelete: Cascade)
   users       User[]
   invites     CompanyInvite[]
   createdAt   DateTime @default(now())
@@ -74,7 +74,7 @@ model CompanyInvite {
   company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userEmail   String   // Email do colaborador que solicitou acesso
   invitedById String?  // ID do admin que aprovou (null se ainda pendente)
-  invitedBy   User?    @relation("InvitedBy", fields: [invitedById], references: [id])
+  invitedBy User? @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
   status      InviteStatus @default(PENDING)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -97,7 +97,8 @@ model Folder {
   subFolders  Folder[] @relation("SubFolders")
   
   userId      String
-  user        User     @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   
   groupId     String?  // Pasta pode pertencer a um grupo
   group       Group?   @relation(fields: [groupId], references: [id])
@@ -115,7 +116,7 @@ model File {
   mimeType     String?
   
   userId       String
-  user         User     @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   
   folderId     String?
   folder       Folder?  @relation(fields: [folderId], references: [id])
@@ -134,7 +135,7 @@ model FileVersion {
   versionNumber Int
   
   fileId       String
-  file         File     @relation(fields: [fileId], references: [id])
+  file File @relation(fields: [fileId], references: [id], onDelete: Cascade)
   
   createdAt    DateTime @default(now())
 }
@@ -145,7 +146,8 @@ model Activity {
   description String?
   
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   
   fileId    String?
   file      File?    @relation(fields: [fileId], references: [id])
@@ -170,7 +172,8 @@ model GroupMember {
   group     Group    @relation(fields: [groupId], references: [id])
   
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   
   role      GroupRole @default(MEMBER)
   permission GroupPermission @default(READ_ONLY)
@@ -227,7 +230,8 @@ model ChatMember {
   chat      Chat     @relation(fields: [chatId], references: [id])
   
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   
   role      ChatRole  @default(MEMBER)
   joinedAt DateTime  @default(now())
@@ -249,7 +253,8 @@ model Message {
   chat      Chat     @relation(fields: [chatId], references: [id])
   
   senderId  String
-  sender    User     @relation(fields: [senderId], references: [id])
+  sender User @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
   
   readBy    String[] // IDs dos usuários que leram
   
