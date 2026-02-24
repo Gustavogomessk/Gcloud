@@ -25,6 +25,9 @@ import { AuthVideo } from "@/components/auth-video";
 import { Modal } from "@/components/ui/modal";
 import { useDialog } from "@/components/DialogProvider";
 import { Label } from "@/components/ui/label";
+import { api } from "@/lib/api-server";
+import { Description } from "@radix-ui/react-dialog";
+
 
 type FileItem = {
   id: string;
@@ -76,6 +79,11 @@ export default function DashboardPage() {
     }
   }, [selectedItem]);
 
+  useEffect(() => {
+    document.title = "Dashboard | GCLOUD";
+    
+    
+  }, []);
   async function loadContent() {
     const token = localStorage.getItem("token");
     if (!token) return;
@@ -83,14 +91,17 @@ export default function DashboardPage() {
     setIsLoading(true);
     try {
       const url = currentFolder
-        ? `http://localhost:3001/files?folderId=${currentFolder.id}`
-        : "http://localhost:3001/files";
+        ? `/files?folderId=${currentFolder.id}`
+        : "/files";
 
-      const res = await fetch(url, {
-        headers: { Authorization: "Bearer " + token },
+      const response = await api.get(url, {
+        params: currentFolder ? { folderId: currentFolder.id } : {},
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
 
-      const data = await res.json();
+      const data = await response.data;
       setFiles(data.files || []);
       setFolders(data.folders || []);
     } catch (err) {
@@ -103,10 +114,10 @@ export default function DashboardPage() {
   async function loadItemActivities(fileId: string) {
     const token = localStorage.getItem("token");
     try {
-      const res = await fetch(`http://localhost:3001/files/${fileId}/activities`, {
+      const res = await api.get(`/files/${fileId}/activities`, {
         headers: { Authorization: "Bearer " + token },
       });
-      const data = await res.json();
+      const data = await res.data;
       setItemActivities(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Activities load failed", err);
@@ -125,10 +136,10 @@ export default function DashboardPage() {
 
     setUploading(true);
     try {
-      await fetch("http://localhost:3001/files/upload", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + token },
-        body: formData,
+      await api.post("/files/upload", formData, {
+        headers: {
+          Authorization: "Bearer " + token,
+        },
       });
       loadContent();
     } catch (err) {
@@ -144,13 +155,12 @@ export default function DashboardPage() {
 
     const token = localStorage.getItem("token");
     try {
-      await fetch("http://localhost:3001/files/folders", {
-        method: "POST",
+      await api.post("/files/folders", JSON.stringify({ name: newFolderName, parentId: currentFolder?.id || null }), {
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer " + token
         },
-        body: JSON.stringify({ name: newFolderName, parentId: currentFolder?.id || null }),
+        
       });
       setIsFolderModalOpen(false);
       setNewFolderName("");
@@ -166,17 +176,10 @@ export default function DashboardPage() {
 
     const token = localStorage.getItem("token");
     try {
-      const res = await fetch(`http://localhost:3001/files/folders/${folderId}`, {
-        method: "DELETE",
+      const res = await api.delete(`/files/folders/${folderId}`, {
         headers: { Authorization: "Bearer " + token },
       });
-
-      if (res.ok) {
-        loadContent();
-      } else {
-        const data = await res.json();
-        await showDialog({ title: "Erro", description: data.message || "Erro ao excluir pasta" });
-      }
+      loadContent();
     } catch (err) {
       await showDialog({ title: "Erro", description: "Erro ao excluir pasta" });
     }
@@ -188,8 +191,7 @@ export default function DashboardPage() {
 
     const token = localStorage.getItem("token");
     try {
-      await fetch(`http://localhost:3001/files/${id}`, {
-        method: "DELETE",
+      await api.delete(`/files/${id}`, {
         headers: { Authorization: "Bearer " + token },
       });
       setSelectedItem(null);
@@ -201,19 +203,26 @@ export default function DashboardPage() {
   }
 
   async function downloadFile(file: FileItem) {
-    const token = localStorage.getItem("token");
-    const res = await fetch(`http://localhost:3001/files/${file.id}/download`, {
-      headers: { Authorization: "Bearer " + token },
-    });
-    const blob = await res.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file.originalName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
+  const token = localStorage.getItem("token");
+
+  const response = await api.get(`/files/${file.id}/download`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    responseType: "blob", 
+  });
+
+  const url = window.URL.createObjectURL(response.data);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.originalName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  window.URL.revokeObjectURL(url); 
+}
 
   const navigateToFolder = (folder: { id: string, name: string } | null) => {
     if (folder === null) {
@@ -248,112 +257,118 @@ export default function DashboardPage() {
 
 
   // Componente de preview de imagem otimizado
-  function PreviewImage({ fileId, alt }: { fileId: string; alt: string }) {
-    const [src, setSrc] = useState<string>("");
-    const [loading, setLoading] = useState(true);
+ function PreviewImage({ fileId, alt }: { fileId: string; alt?: string }) {
+  const [src, setSrc] = useState<string>("");
+  const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        setLoading(false);
-        return;
-      }
+  useEffect(() => {
+    let objectUrl: string;
 
-      fetch(`http://localhost:3001/files/${fileId}/view`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-        .then(res => {
-          if (!res.ok) throw new Error("Failed");
-          return res.blob();
-        })
-        .then(blob => {
-          const url = URL.createObjectURL(blob);
-          setSrc(url);
-          setLoading(false);
-        })
-        .catch(() => {
-          setLoading(false);
+    async function loadImage() {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+
+        const { data } = await api.get(`/files/${fileId}/view`, {
+          headers: { Authorization: `Bearer ${token}` },
+          responseType: "blob",
         });
 
-      return () => {
-        if (src) URL.revokeObjectURL(src);
-      };
-    }, [fileId]);
-
-    if (loading) {
-      return (
-        <div className="w-full h-full flex items-center justify-center">
-          <div className="w-16 h-16 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
-        </div>
-      );
+        objectUrl = URL.createObjectURL(data);
+        setSrc(objectUrl);
+      } catch (error) {
+        console.error("Erro ao carregar imagem", error);
+      } finally {
+        setLoading(false);
+      }
     }
 
-    if (!src) {
-      return (
-        <div className="w-full h-full flex items-center justify-center">
-          <FileIcon className="w-16 h-16 text-primary/20" />
-        </div>
-      );
-    }
+    loadImage();
 
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [fileId]);
+
+  if (loading) {
     return (
-      <img
-        src={src}
-        alt={alt}
-        className="w-full h-full object-contain p-4 rounded-2xl"
-      />
+      <div className="w-full h-full flex items-center justify-center">
+        <div className="w-16 h-16 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
+      </div>
     );
   }
+
+  if (!src) {
+    return (
+      <div className="w-full h-full flex items-center justify-center">
+        <FileIcon className="w-16 h-16 text-primary/20" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className="w-full h-full object-contain p-4 rounded-2xl"
+    />
+  );
+}
 
   // Componente de preview de vídeo otimizado
-  function PreviewVideo({ fileId }: { fileId: string }) {
-    const [src, setSrc] = useState<string>("");
-    const [loading, setLoading] = useState(true);
+ function PreviewVideo({ fileId }: { fileId: string }) {
+  const [src, setSrc] = useState<string>("");
+  const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        setLoading(false);
-        return;
-      }
+  useEffect(() => {
+    let objectUrl: string;
 
-      fetch(`http://localhost:3001/files/${fileId}/view`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-        .then(res => {
-          if (!res.ok) throw new Error("Failed");
-          return res.blob();
-        })
-        .then(blob => {
-          const url = URL.createObjectURL(blob);
-          setSrc(url);
-          setLoading(false);
-        })
-        .catch(() => {
-          setLoading(false);
+    async function loadVideo() {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+
+        const { data } = await api.get(`/files/${fileId}/view`, {
+          headers: { Authorization: `Bearer ${token}` },
+          responseType: "blob",
         });
 
-      return () => {
-        if (src) URL.revokeObjectURL(src);
-      };
-    }, [fileId]);
-
-    if (loading || !src) {
-      return (
-        <div className="w-full h-full flex items-center justify-center">
-          <div className="w-16 h-16 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
-        </div>
-      );
+        objectUrl = URL.createObjectURL(data);
+        setSrc(objectUrl);
+      } catch (error) {
+        console.error("Erro ao carregar vídeo", error);
+      } finally {
+        setLoading(false);
+      }
     }
 
+    loadVideo();
+
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [fileId]);
+
+  if (loading) {
     return (
-      <video
-        src={src}
-        controls
-        className="w-full h-full object-contain p-4 rounded-2xl"
-      />
+      <div className="w-full h-full flex items-center justify-center">
+        <div className="w-16 h-16 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
+      </div>
     );
   }
+
+  if (!src) {
+    return null;
+  }
+
+  return (
+    <video
+      src={src}
+      controls
+      className="w-full h-full object-contain p-4 rounded-2xl"
+    />
+  );
+}
 
   return (
     <div className="flex h-full relative overflow-hidden bg-background">
